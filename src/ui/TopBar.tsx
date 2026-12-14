@@ -145,6 +145,16 @@ export function ThemeSetting() {
   );
 }
 
+export function NetHighlightSetting() {
+  const on = useStore((s) => s.netHighlight);
+  return (
+    <label className="fb-setting">
+      Light up nets on hover
+      <input type="checkbox" checked={on} onChange={(e) => useStore.getState().setPref('netHighlight', e.target.checked)} />
+    </label>
+  );
+}
+
 export function WiresFollowSetting() {
   const on = useStore((s) => s.wiresFollow);
   return (
@@ -185,6 +195,7 @@ export function SettingsMenu() {
           <ThemeSetting />
           <FloatingSetting />
           <WiresFollowSetting />
+          <NetHighlightSetting />
           <div className="fb-menu-actions">
             <button className="fb-btn" onClick={() => { useStore.getState().clear(); setOpen(false); }}>
               Clear the bench

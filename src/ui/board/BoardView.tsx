@@ -158,7 +158,8 @@ export function BoardView() {
   const occ = useMemo(() => occupancy(circuit), [circuit]);
 
   // Net highlight: everything joined to the hole or wire under the pointer.
-  const anchor = hoverWire ? (circuit.wires.find((w) => w.id === hoverWire)?.a ?? null) : hoverHole;
+  const netHighlight = useStore((s) => s.netHighlight);
+  const anchor = !netHighlight ? null : hoverWire ? (circuit.wires.find((w) => w.id === hoverWire)?.a ?? null) : hoverHole;
   // Which part leg sits in each hole, for the hover label.
   const legs = useMemo(() => {
     const m = new Map<HoleId, string>();

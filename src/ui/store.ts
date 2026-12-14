@@ -30,6 +30,8 @@ interface Prefs {
   floating: FloatingPolicy;
   /** Moving a part carries along wire ends plugged into its strips. */
   wiresFollow: boolean;
+  /** Hovering a hole or wire lights up its whole net. */
+  netHighlight: boolean;
   theme: Theme;
 }
 
@@ -47,7 +49,7 @@ function loadCircuit(): Circuit {
 }
 
 function loadPrefs(): Prefs {
-  const fallback: Prefs = { wireStyle: 'curved', wireColor: 'yellow', floating: 'ttl', wiresFollow: true, theme: 'night' };
+  const fallback: Prefs = { wireStyle: 'curved', wireColor: 'yellow', floating: 'ttl', wiresFollow: true, netHighlight: true, theme: 'night' };
   try {
     return { ...fallback, ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<Prefs>) };
   } catch {
@@ -162,10 +164,10 @@ export const useStore = create<Store>((set, get) => ({
   setPref(key, value) {
     if (key === 'floating') sim.setFloatingPolicy(value as FloatingPolicy);
     set({ [key]: value } as Partial<Store>);
-    const { wireStyle, wireColor, floating, wiresFollow, theme } = get();
+    const { wireStyle, wireColor, floating, wiresFollow, netHighlight, theme } = get();
     if (key === 'theme') document.documentElement.dataset.theme = value as string;
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ wireStyle, wireColor, floating, wiresFollow, theme }));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ wireStyle, wireColor, floating, wiresFollow, netHighlight, theme }));
     } catch {
       /* private mode: keep the choice for this visit */
     }
