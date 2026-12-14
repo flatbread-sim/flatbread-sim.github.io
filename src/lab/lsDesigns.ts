@@ -1,6 +1,6 @@
 import type { GateKind } from '../parts/gates';
 import type { PartDef } from '../parts/types';
-import type { ChipDesign, LabEl, LabWire } from './model';
+import { customType, type ChipDesign, type LabEl, type LabWire } from './model';
 
 /**
  * Gate-level insides of 74LS chips, drawn from their datasheet logic
@@ -22,11 +22,27 @@ class Builder {
     this.els.push({ id, kind: 'out', name, x, y });
     this.wire(from, `${id}:P`);
   }
-  /** A gate whose inputs come from `ins`; returns its output port. */
-  gate(gate: GateKind, x: number, y: number, ins: string[]) {
+  /** A gate whose inputs come from `ins` (null: wire it later); returns its id. */
+  gateId(gate: GateKind, x: number, y: number, ins: Array<string | null>, init?: '0' | '1') {
     const id = `g${++this.n}`;
-    this.els.push({ id, kind: 'gate', gate, n: ins.length, x, y });
-    ins.forEach((src, i) => this.wire(src, `${id}:${'ABCD'[i]}`));
+    this.els.push({ id, kind: 'gate', gate, n: ins.length, x, y, ...(init ? { init } : {}) });
+    ins.forEach((src, i) => src && this.wire(src, `${id}:${'ABCD'[i]}`));
+    return id;
+  }
+  /** A gate whose inputs come from `ins`; returns its output port. */
+  gate(gate: GateKind, x: number, y: number, ins: string[], init?: '0' | '1') {
+    return `${this.gateId(gate, x, y, ins, init)}:Y`;
+  }
+  /** A whole chip inside: wire `ins` (its pin name to a source); returns a port getter. */
+  block(type: string, x: number, y: number, ins: Record<string, string>) {
+    const id = `k${++this.n}`;
+    this.els.push({ id, kind: 'block', type, x, y });
+    for (const [pin, src] of Object.entries(ins)) this.wire(src, `${id}:${pin}`);
+    return (pin: string) => `${id}:${pin}`;
+  }
+  tie(level: '0' | '1', x: number, y: number) {
+    const id = `t${++this.n}`;
+    this.els.push({ id, kind: 'tie', level, x, y });
     return `${id}:Y`;
   }
   wire(a: string, b: string) {
@@ -34,7 +50,11 @@ class Builder {
   }
   design(def: PartDef, note?: string): LsDesign {
     const order = def.pins.filter((p) => p.dir !== 'vcc' && p.dir !== 'gnd').map((p) => `p${p.name}`);
-    return { id: def.type, name: def.type, elements: this.els, wires: this.wires, order, note };
+    const size = def.pins.length;
+    const vcc = def.pins.findIndex((p) => p.dir === 'vcc') + 1;
+    const gnd = def.pins.findIndex((p) => p.dir === 'gnd') + 1;
+    const power = vcc === size && gnd === size / 2 ? undefined : { vcc, gnd, size };
+    return { id: def.type, name: def.type, elements: this.els, wires: this.wires, order, note, ...(power ? { power } : {}) };
   }
 }
 
@@ -116,7 +136,182 @@ function decoder(def: PartDef): LsDesign {
   return b.design(def);
 }
 
+// ------------------------------------------------------------ building blocks
+
+export const DFF = 'dff';
+export const JKFF = 'jkff';
+
+/**
+ * The edge-triggered D flip-flop of the 74LS74 datasheet: six 3-input NANDs.
+ * Two little latches catch D while the clock is low and pass it to the
+ * output latch on the rising edge. PRE and CLR are active low.
+ */
+function dffDesign(): ChipDesign {
+  const b = new Builder();
+  const pre = b.in('PRE', 0, 0);
+  const clk = b.in('CLK', 0, 170);
+  const d = b.in('D', 0, 340);
+  const clr = b.in('CLR', 0, 420);
+  // Power-up values: a settled state with the clock high and Q low, like the chips here.
+  const g1 = b.gateId('nand', 220, 20, [pre, null, null], '0');
+  const g2 = b.gateId('nand', 220, 120, [`${g1}:Y`, clr, clk], '1');
+  const g3 = b.gateId('nand', 220, 220, [`${g2}:Y`, clk, null], '0');
+  const g4 = b.gateId('nand', 220, 320, [`${g3}:Y`, clr, d], '1');
+  b.wire(`${g4}:Y`, `${g1}:B`);
+  b.wire(`${g2}:Y`, `${g1}:C`);
+  b.wire(`${g4}:Y`, `${g3}:C`);
+  const q = b.gateId('nand', 420, 70, [pre, `${g2}:Y`, null], '0');
+  const qn = b.gateId('nand', 420, 220, [`${q}:Y`, clr, `${g3}:Y`], '1');
+  b.wire(`${qn}:Y`, `${q}:C`);
+  b.out('Q', 580, 90, `${q}:Y`);
+  b.out('QN', 580, 240, `${qn}:Y`);
+  return { id: DFF, name: 'D flip-flop', elements: b.els, wires: b.wires, order: ['pD', 'pCLK', 'pPRE', 'pCLR', 'pQ', 'pQN'] };
+}
+
+/**
+ * A JK flip-flop that acts on the falling clock edge, like the 74LS76 and 107:
+ * a D flip-flop fed with J·Q̅ + K̅·Q and clocked through an inverter.
+ */
+function jkDesign(): ChipDesign {
+  const b = new Builder();
+  const j = b.in('J', 0, 0);
+  const k = b.in('K', 0, 60);
+  const clk = b.in('CLK', 0, 200);
+  const pre = b.in('PRE', 0, 260);
+  const clr = b.in('CLR', 0, 320);
+  const kn = b.gate('not', 130, 60, [k]);
+  const ckn = b.gate('not', 130, 200, [clk]);
+  const set = b.gateId('and', 260, 0, [j, null]);
+  const keep = b.gateId('and', 260, 70, [kn, null]);
+  const dIn = b.gate('or', 380, 30, [`${set}:Y`, `${keep}:Y`]);
+  const ff = b.block(customType(DFF), 500, 20, { D: dIn, CLK: ckn, PRE: pre, CLR: clr });
+  b.wire(ff('QN'), `${set}:B`);
+  b.wire(ff('Q'), `${keep}:B`);
+  b.out('Q', 700, 50, ff('Q'));
+  b.out('QN', 700, 90, ff('QN'));
+  return { id: JKFF, name: 'JK flip-flop', elements: b.els, wires: b.wires, order: ['pJ', 'pK', 'pCLK', 'pPRE', 'pCLR', 'pQ', 'pQN'] };
+}
+
+/** Ready-made blocks for the gate lab, built from gates you can look inside. */
+export const BUILTINS: ChipDesign[] = [dffDesign(), jkDesign()];
+export const isBuiltin = (id: string) => BUILTINS.some((d) => d.id === id);
+
+/** Every chip design a circuit can use: the ready-made blocks plus your own. */
+export const libOf = (chips: ChipDesign[] = []) => new Map([...BUILTINS, ...chips].map((d) => [d.id, d]));
+
+// ------------------------------------------------------------ registers
+
+function dualD(def: PartDef): LsDesign {
+  const b = new Builder();
+  for (const n of [1, 2]) {
+    const y = (n - 1) * 200;
+    const ff = b.block(customType(DFF), 180, y, {
+      D: b.in(`${n}D`, 0, y),
+      CLK: b.in(`${n}CLK`, 0, y + 40),
+      PRE: b.in(`${n}PRE`, 0, y + 80),
+      CLR: b.in(`${n}CLR`, 0, y + 120),
+    });
+    b.out(`${n}Q`, 380, y + 30, ff('Q'));
+    b.out(`${n}QN`, 380, y + 70, ff('QN'));
+  }
+  return b.design(def);
+}
+
+function dualJK(def: PartDef, preset: boolean): LsDesign {
+  const b = new Builder();
+  const high = preset ? null : b.tie('1', 60, 440);
+  for (const n of [1, 2]) {
+    const y = (n - 1) * 220;
+    const ff = b.block(customType(JKFF), 180, y, {
+      J: b.in(`${n}J`, 0, y),
+      K: b.in(`${n}K`, 0, y + 40),
+      CLK: b.in(`${n}CLK`, 0, y + 80),
+      PRE: high ?? b.in(`${n}PRE`, 0, y + 120),
+      CLR: b.in(`${n}CLR`, 0, y + 160),
+    });
+    b.out(`${n}Q`, 380, y + 30, ff('Q'));
+    b.out(`${n}QN`, 380, y + 70, ff('QN'));
+  }
+  return b.design(def, preset ? undefined : "The 74LS107 has no preset pin, so each flip-flop's preset is tied high inside.");
+}
+
+function octal(def: PartDef): LsDesign {
+  const b = new Builder();
+  const clk = b.in('CLK', 0, 0);
+  const clr = b.in('CLR', 0, 50);
+  const high = b.tie('1', 60, 110);
+  for (let k = 1; k <= 8; k++) {
+    const y = 160 + (k - 1) * 120;
+    const ff = b.block(customType(DFF), 200, y, { D: b.in(`D${k}`, 0, y + 20), CLK: clk, PRE: high, CLR: clr });
+    b.out(`Q${k}`, 400, y + 20, ff('Q'));
+  }
+  return b.design(def);
+}
+
+function reg173(def: PartDef): LsDesign {
+  const b = new Builder();
+  const m = b.in('M', 0, 0);
+  const n = b.in('N', 0, 40);
+  const g1 = b.in('G1', 0, 100);
+  const g2 = b.in('G2', 0, 140);
+  const clk = b.in('CLK', 0, 200);
+  const clrIn = b.in('CLR', 0, 240);
+  const show = b.gate('nor', 140, 0, [m, n]);
+  const load = b.gate('nor', 140, 100, [g1, g2]);
+  const hold = b.gate('not', 260, 110, [load]);
+  const clr = b.gate('not', 140, 240, [clrIn]);
+  const high = b.tie('1', 300, 280);
+  for (let k = 1; k <= 4; k++) {
+    const y = 320 + (k - 1) * 170;
+    const dIn = b.in(`${k}D`, 0, y);
+    const take = b.gateId('and', 260, y, [dIn, load]);
+    const keep = b.gateId('and', 260, y + 60, [null, hold]);
+    const dff = b.block(customType(DFF), 520, y, { D: b.gate('or', 400, y + 20, [`${take}:Y`, `${keep}:Y`]), CLK: clk, PRE: high, CLR: clr });
+    b.wire(dff('Q'), `${keep}:A`);
+    b.out(`${k}Q`, 840, y + 20, b.gate('tri', 700, y + 20, [dff('Q'), show]));
+  }
+  return b.design(def, 'CLR is active high on this chip, so it goes through an inverter to the flip-flops. The outputs are tri-state buffers, on while M and N are both low.');
+}
+
+function counter(def: PartDef): LsDesign {
+  const b = new Builder();
+  const clrIn = b.in('CLR', 0, 0);
+  const clk = b.in('CLK', 0, 40);
+  const ld = b.in('LOAD', 0, 100);
+  const enp = b.in('ENP', 0, 160);
+  const ent = b.in('ENT', 0, 200);
+  const nld = b.gate('not', 140, 100, [ld]);
+  const en = b.gate('and', 140, 170, [enp, ent]);
+  const high = b.tie('1', 300, 40);
+  const names = ['A', 'B', 'C', 'D'];
+  const qs: string[] = [];
+  // Each bit flips when counting is on and every bit below it is 1.
+  for (let i = 0; i < 4; i++) {
+    const y = 280 + i * 180;
+    const p = b.in(names[i], 0, y + 40);
+    const tId = i === 0 ? null : b.gateId('and', 140, y - 30, [en, ...Array<null>(i).fill(null)]);
+    const t = tId ? `${tId}:Y` : en;
+    const flipId = b.gateId('xor', 280, y, [null, t]);
+    const count = b.gateId('and', 420, y, [`${flipId}:Y`, ld]);
+    const load = b.gate('and', 420, y + 70, [p, nld]);
+    const ff = b.block(customType(DFF), 680, y, { D: b.gate('or', 560, y + 20, [`${count}:Y`, load]), CLK: clk, PRE: high, CLR: clrIn });
+    b.wire(ff('Q'), `${flipId}:A`);
+    if (tId) qs.forEach((q, k) => b.wire(q, `${tId}:${'BCD'[k]}`));
+    qs.push(ff('Q'));
+    b.out(`Q${names[i]}`, 880, y + 20, ff('Q'));
+  }
+  const all = b.gate('and', 760, 0, qs);
+  b.out('RCO', 1000, 10, b.gate('and', 880, 0, [ent, all]));
+  return b.design(def, 'Four D flip-flops. On each rising clock a bit flips when ENP and ENT are high and every lower bit is 1; LOAD low loads A to D instead. CLR clears at once.');
+}
+
 const BUILDERS: Record<string, (def: PartDef) => LsDesign> = {
+  '74LS74': dualD,
+  '74LS76': (d) => dualJK(d, true),
+  '74LS107': (d) => dualJK(d, false),
+  '74LS273': octal,
+  '74LS173': reg173,
+  '74LS161': counter,
   '74LS00': (d) => quad2(d, 'nand'),
   '74LS02': (d) => quad2(d, 'nor'),
   '74LS08': (d) => quad2(d, 'and'),

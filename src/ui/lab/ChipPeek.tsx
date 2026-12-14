@@ -1,5 +1,6 @@
 import { endpointNode } from '../../lab/expand';
 import { customId } from '../../lab/model';
+import { libOf } from '../../lab/lsDesigns';
 import { useFrame } from '../frame';
 import { registry, sim, useStore } from '../store';
 import { bounds, elBox } from './geometry';
@@ -11,7 +12,7 @@ export function ChipPeek({ partId }: { partId: string }) {
   useFrame((s) => s.n);
   const part = useStore((s) => s.circuit.parts.find((p) => p.id === partId));
   const chips = useStore((s) => s.circuit.chips) ?? [];
-  const d = part && chips.find((c) => c.id === customId(part.type));
+  const d = part && libOf(chips).get(customId(part.type));
   if (!part || !d) return null;
   const b = bounds(d.elements.map((e) => elBox(e, registry)));
   const pad = 16;

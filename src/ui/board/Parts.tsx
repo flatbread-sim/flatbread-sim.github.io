@@ -131,14 +131,29 @@ export function SevenSegView({ part, def, selected, state, onDown }: PartViewPro
   return (
     <g className="fb-part" onPointerDown={(e) => onDown(e, part)}>
       <DipLegs part={part} />
-      <rect x={x0} y="122" width={w} height="78" rx="4" fill="#26282D" stroke={INK} strokeWidth="1.6" />
-      <g transform={`translate(${x0 + 20} 135) skewX(-6)`}>
+      {/* The body sits in the channel so every leg shows, each named on the board beside it. */}
+      <rect x={x0} y="144" width={w} height="34" rx="4" fill="#26282D" stroke={INK} strokeWidth="1.6" />
+      <g transform={`translate(${x0 + w / 2 - 10} 145.5) scale(0.62) skewX(-6)`}>
         {Object.entries(SEG_PATHS).map(([k, d]) => (
           <path key={k} d={d} fill={on(k) ? '#FF4A3A' : '#3A2E2E'} style={on(k) ? { filter: 'drop-shadow(0 0 2px #FF4A3A)' } : undefined} />
         ))}
         <circle cx="29" cy="48" r="2.2" fill={on('DP') ? '#FF4A3A' : '#3A2E2E'} />
       </g>
-      {selected && <rect x={x0 - 5} y="117" width={w + 10} height="88" rx="7" fill="none" stroke={ACCENT} strokeWidth="2.2" />}
+      {def.pins.map((pin) => {
+        const h = lxy(part.pins[pin.name]);
+        const top = h.y < 160;
+        const label = pin.name === 'COM2' ? 'COM' : pin.name;
+        const wd = label.length * 4.6 + 4;
+        return (
+          <g key={pin.name} pointerEvents="none">
+            <rect x={h.x - wd / 2} y={top ? 126 : 189} width={wd} height="8.5" rx="2" fill="#26282D" opacity="0.9" />
+            <text x={h.x} y={top ? 132.6 : 195.6} textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#F4F1EA" className="fb-mono">
+              {label}
+            </text>
+          </g>
+        );
+      })}
+      {selected && <rect x={x0 - 5} y="122" width={w + 10} height="78" rx="7" fill="none" stroke={ACCENT} strokeWidth="2.2" />}
     </g>
   );
 }

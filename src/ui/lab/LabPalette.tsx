@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { customType, uses, type ChipDesign } from '../../lab/model';
-import { GATE_KINDS, type GateKind } from '../../parts/gates';
+import { BUILTINS, libOf } from '../../lab/lsDesigns';
+import { fixedInputs, GATE_KINDS, type GateKind } from '../../parts/gates';
 import { registry, useStore } from '../store';
 import { useLab, type LabTemplate } from './labStore';
 
@@ -10,7 +11,7 @@ const same = (a: LabTemplate, b: LabTemplate) => JSON.stringify(a) === JSON.stri
 
 /** Chips the current design may contain: any saved chip that does not (even deep down) contain this one. */
 export function usableChips(chips: ChipDesign[], draftId: string) {
-  const lib = new Map(chips.map((d) => [d.id, d]));
+  const lib = libOf(chips);
   return chips.filter((c) => c.id !== draftId && !uses(c, lib).has(draftId));
 }
 
@@ -66,7 +67,15 @@ export function LabPalette({ onPicked }: { onPicked?: () => void }) {
       ])}
       {section(
         'Gates',
-        GATE_KINDS.map((g) => item({ kind: 'gate', gate: g, n: g === 'not' ? 1 : 2 }, <GateIcon gate={g} />, `${g.toUpperCase()} gate`, GATE_HINT[g])),
+        GATE_KINDS.map((g) => item({ kind: 'gate', gate: g, n: fixedInputs(g) ?? 2 }, <GateIcon gate={g} />, g === 'tri' ? 'Tri-state buffer' : `${g.toUpperCase()} gate`, GATE_HINT[g])),
+      )}
+      {section('Ties', [
+        item({ kind: 'tie', level: '1' }, <TieIcon level="1" />, 'Tie high', 'A wire held at +5 V'),
+        item({ kind: 'tie', level: '0' }, <TieIcon level="0" />, 'Tie low', 'A wire held at ground'),
+      ])}
+      {section(
+        'Building blocks',
+        BUILTINS.map((c) => item({ kind: 'block', type: customType(c.id) }, <ChipIcon />, c.name, c.id === 'dff' ? 'Six NANDs, rising edge, preset and clear' : 'Falling edge, from a D flip-flop')),
       )}
       {section(
         'My chips',
@@ -91,6 +100,7 @@ const GATE_HINT: Record<GateKind, string> = {
   nor: 'OR, then NOT. Builds anything too',
   xor: 'High when an odd number are high',
   xnor: 'High when an even number are high',
+  tri: 'Passes A while B is high, else lets go',
 };
 
 function PinIcon({ kind }: { kind: 'in' | 'out' }) {
@@ -104,8 +114,8 @@ function PinIcon({ kind }: { kind: 'in' | 'out' }) {
 }
 
 export function GateIcon({ gate }: { gate: GateKind }) {
-  const kind = gate === 'not' ? 'not' : gate === 'and' || gate === 'nand' ? 'and' : gate === 'xor' || gate === 'xnor' ? 'xor' : 'or';
-  const bubble = gate === 'not' || gate.startsWith('n') || gate === 'xnor';
+  const kind = gate === 'not' || gate === 'tri' ? 'not' : gate === 'and' || gate === 'nand' ? 'and' : gate === 'xor' || gate === 'xnor' ? 'xor' : 'or';
+  const bubble = gate === 'not' || gate === 'nand' || gate === 'nor' || gate === 'xnor';
   let d: string;
   if (kind === 'and') d = 'M5 2H12A6 6 0 0 1 12 14H5Z';
   else if (kind === 'not') d = 'M6 2L17 8L6 14Z';
@@ -135,6 +145,16 @@ function ChipIcon() {
       ))}
       <rect x="0.5" y="3" width="21" height="10" rx="1" fill="#2A2C31" stroke="#4A4D55" />
       <path d="M0.5 6.3a1.7 1.7 0 0 1 0 3.4" fill="#4A4D55" />
+    </svg>
+  );
+}
+
+function TieIcon({ level }: { level: '0' | '1' }) {
+  return (
+    <svg width="26" height="16" viewBox="0 0 26 16">
+      <rect x="1" y="2" width="14" height="12" rx="2.5" fill="var(--labgate)" stroke="var(--labink)" strokeWidth="1.2" />
+      <text x="8" y="11.5" textAnchor="middle" fontSize="9" fontWeight="700" fill="var(--labink)">{level}</text>
+      <line x1="15" y1="8" x2="26" y2="8" stroke={level === '1' ? 'var(--hi)' : 'var(--lo)'} strokeWidth="1.6" />
     </svg>
   );
 }

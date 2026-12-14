@@ -29,7 +29,8 @@ export function connect(a: string, b: string) {
 export function makeEl(what: LabTemplate, x: number, y: number): (d: import('../../lab/model').ChipDesign) => import('../../lab/model').ChipDesign {
   return (d) => {
     let el: LabEl;
-    if (what.kind === 'gate') el = { id: nextElId(d, 'g'), kind: 'gate', gate: what.gate, n: what.gate === 'not' ? 1 : what.n, x, y };
+    if (what.kind === 'gate') el = { id: nextElId(d, 'g'), kind: 'gate', gate: what.gate, n: what.n, x, y };
+    else if (what.kind === 'tie') el = { id: nextElId(d, 't'), kind: 'tie', level: what.level, x, y };
     else if (what.kind === 'block') el = { id: nextElId(d, 'k'), kind: 'block', type: what.type, x, y };
     else el = { id: nextElId(d, what.kind === 'in' ? 'i' : 'o'), kind: what.kind, name: nextPinName(d, what.kind), x, y };
     useLab.getState().select({ kind: 'el', id: el.id });

@@ -28,8 +28,8 @@ function GateSymbol({ el, out }: { el: Extract<LabEl, { kind: 'gate' }>; out: Lo
   const { x, y } = el;
   const bx = x + 10;
   const cy = y + h / 2;
-  const bubble = el.gate === 'not' || el.gate === 'nand' || el.gate === 'nor' || el.gate === 'xnor';
-  const kind = el.gate === 'not' ? 'not' : el.gate === 'and' || el.gate === 'nand' ? 'and' : el.gate === 'xor' || el.gate === 'xnor' ? 'xor' : 'or';
+  const bubble = (el.gate === 'not') || el.gate === 'nand' || el.gate === 'nor' || el.gate === 'xnor';
+  const kind = el.gate === 'not' || el.gate === 'tri' ? 'not' : el.gate === 'and' || el.gate === 'nand' ? 'and' : el.gate === 'xor' || el.gate === 'xnor' ? 'xor' : 'or';
   const end = kind === 'not' ? bx + 30 : bx + 40;
   let body: string;
   if (kind === 'and') body = `M${bx} ${y}H${bx + 20}A20 ${h / 2} 0 0 1 ${bx + 20} ${y + h}H${bx}Z`;
@@ -56,7 +56,7 @@ function GateSymbol({ el, out }: { el: Extract<LabEl, { kind: 'gate' }>; out: Lo
       {kind === 'xor' && <path d={`M${bx} ${y}Q${bx + 10} ${cy} ${bx} ${y + h}`} fill="none" stroke={INKS} strokeWidth="1.8" />}
       {bubble && <circle cx={end + 3.5} cy={cy} r="3.5" fill={BODY} stroke={INKS} strokeWidth="1.6" />}
       <text x={bx + (kind === 'not' ? 10 : kind === 'xor' ? 21 : 17)} y={cy + 3} textAnchor="middle" fontSize="7.5" fontWeight="700" fill="var(--labink)" opacity="0.55" className="fb-mono">
-        {el.gate === 'not' ? '' : el.gate.toUpperCase()}
+        {el.gate === 'not' ? '' : el.gate === 'tri' ? 'EN' : el.gate.toUpperCase()}
       </text>
     </g>
   );
@@ -141,6 +141,7 @@ export function LabDrawing({ design, valueOf, sel, wireFrom, onElDown, onPortDow
             {el.kind === 'gate' && <GateSymbol el={el} out={valueOf(`${el.id}:Y`)} />}
             {(el.kind === 'in' || el.kind === 'out') && <PinSymbol el={el} v={valueOf(`${el.id}:P`)} />}
             {el.kind === 'block' && <BlockSymbol el={el} />}
+            {el.kind === 'tie' && <TieSymbol el={el} />}
             {on && <SelBox el={el} />}
           </g>
         );
@@ -165,4 +166,16 @@ export function LabDrawing({ design, valueOf, sel, wireFrom, onElDown, onPortDow
 function SelBox({ el }: { el: LabEl }) {
   const b = elBox(el, registry);
   return <rect x={b.x - 6} y={b.y - 7} width={b.w + 12} height={b.h + 14} rx="7" fill="none" stroke="var(--accent)" strokeWidth="2" pointerEvents="none" />;
+}
+
+function TieSymbol({ el }: { el: Extract<LabEl, { kind: 'tie' }> }) {
+  return (
+    <g>
+      <line x1={el.x + 22} y1={el.y + 10} x2={el.x + 40} y2={el.y + 10} stroke={VALUE_STROKE[el.level]} strokeWidth="2.2" />
+      <rect x={el.x} y={el.y} width="22" height="20" rx="4" fill={BODY} stroke={INKS} strokeWidth="1.6" />
+      <text x={el.x + 11} y={el.y + 14} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--labink)" className="fb-mono">
+        {el.level}
+      </text>
+    </g>
+  );
 }

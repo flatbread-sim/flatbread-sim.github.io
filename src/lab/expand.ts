@@ -1,8 +1,9 @@
 import type { HoleId } from '../board/breadboard';
 import type { Circuit, PartInstance, Wire } from '../engine/circuit';
-import { gateType, GATE_INPUTS } from '../parts/gates';
+import { fixedInputs, gateType, GATE_INPUTS } from '../parts/gates';
 import type { PartDef } from '../parts/types';
 import { customId, isCustom, type ChipDesign, type LabEl } from './model';
+import { libOf, lsDesign } from './lsDesigns';
 
 /**
  * Flattening: a custom chip's insides become ordinary parts and wires in the
@@ -14,6 +15,8 @@ export interface Ctx {
   lib: Map<string, ChipDesign>;
   parts: PartInstance[];
   wires: Wire[];
+  /** Run 74LS chips as their gates (default) or as whole-chip models. */
+  gateLevel?: boolean;
 }
 
 type PinNode = (el: Extract<LabEl, { kind: 'in' | 'out' }>) => HoleId;
@@ -33,20 +36,20 @@ export function expandDesign(d: ChipDesign, prefix: string, pinNode: PinNode, vc
   if (depth > MAX_DEPTH) return;
   for (const el of d.elements) {
     if (el.kind === 'gate') {
-      const n = el.gate === 'not' ? 1 : el.n;
+      const n = fixedInputs(el.gate) ?? el.n;
       const pins: Record<string, HoleId> = { Y: `${prefix}${el.id}:Y`, VCC: vcc, GND: gnd };
       GATE_INPUTS.slice(0, n).forEach((p) => (pins[p] = `${prefix}${el.id}:${p}`));
-      ctx.parts.push({ id: `${prefix}${el.id}`, type: gateType(el.gate, n), pins });
+      ctx.parts.push({ id: `${prefix}${el.id}`, type: gateType(el.gate, n), pins, props: el.init ? { init: el.init } : undefined });
+    } else if (el.kind === 'tie') {
+      ctx.parts.push({ id: `${prefix}${el.id}`, type: `gate.tie${el.level}`, pins: { Y: `${prefix}${el.id}:Y`, VCC: vcc, GND: gnd } });
     } else if (el.kind === 'block') {
       const def = ctx.registry.get(el.type);
       if (!def) continue;
       const pins: Record<string, HoleId> = {};
       for (const p of def.pins) pins[p.name] = p.dir === 'vcc' ? vcc : p.dir === 'gnd' ? gnd : `${prefix}${el.id}:${p.name}`;
-      ctx.parts.push({ id: `${prefix}${el.id}`, type: el.type, pins });
-      if (isCustom(el.type)) {
-        const inner = ctx.lib.get(customId(el.type));
-        if (inner) expandDesign(inner, `${prefix}${el.id}/`, (p) => `${prefix}${el.id}:${p.name}`, vcc, gnd, ctx, depth + 1);
-      }
+      const inner = insideOf(el.type, ctx);
+      ctx.parts.push({ id: `${prefix}${el.id}`, type: inner && !isCustom(el.type) ? gateShell(def, ctx.registry) : el.type, pins });
+      if (inner) expandDesign(inner, `${prefix}${el.id}/`, (p) => `${prefix}${el.id}:${p.name}`, vcc, gnd, ctx, depth + 1);
     }
   }
   for (const w of d.wires) {
@@ -56,18 +59,37 @@ export function expandDesign(d: ChipDesign, prefix: string, pinNode: PinNode, vc
   }
 }
 
-/** The circuit the simulator runs: the bench plus the insides of every custom chip on it. */
-export function expandCircuit(c: Circuit, registry: Map<string, PartDef>): Circuit {
-  const lib = new Map((c.chips ?? []).map((d) => [d.id, d]));
-  if (!c.parts.some((p) => isCustom(p.type))) return c;
-  const ctx: Ctx = { registry, lib, parts: [], wires: [] };
-  for (const part of c.parts) {
-    if (!isCustom(part.type)) continue;
-    const d = lib.get(customId(part.type));
-    if (!d) continue;
+/** What runs inside a chip: a custom chip's design, or a 74LS chip's datasheet gates. */
+function insideOf(type: string, ctx: Ctx): ChipDesign | undefined {
+  if (isCustom(type)) return ctx.lib.get(customId(type));
+  return ctx.gateLevel === false ? undefined : lsDesign(ctx.registry.get(type));
+}
+
+/**
+ * A 74LS chip whose gates run in its place keeps its pins (for power,
+ * warnings and the inspector) but drives nothing itself.
+ */
+export function gateShell(def: PartDef, registry: Map<string, PartDef>): string {
+  const type = `gl:${def.type}`;
+  if (!registry.has(type)) registry.set(type, { ...def, type, initState: undefined, evaluate: () => ({}) });
+  return type;
+}
+
+/**
+ * The circuit the simulator runs: the bench plus the insides of every custom
+ * chip on it, and every 74LS chip that has its gates drawn runs as those gates.
+ */
+export function expandCircuit(c: Circuit, registry: Map<string, PartDef>, gateLevel = true): Circuit {
+  const lib = libOf(c.chips);
+  const ctx: Ctx = { registry, lib, parts: [], wires: [], gateLevel };
+  const parts = c.parts.map((part) => {
+    const d = insideOf(part.type, ctx);
+    if (!d) return part;
     expandDesign(d, `${part.id}/`, (el) => part.pins[el.name] ?? `${part.id}:${el.name}`, part.pins.VCC, part.pins.GND, ctx);
-  }
-  return { ...c, parts: [...c.parts, ...ctx.parts], wires: [...c.wires, ...ctx.wires] };
+    return isCustom(part.type) ? part : { ...part, type: gateShell(ctx.registry.get(part.type)!, ctx.registry) };
+  });
+  if (!ctx.parts.length && parts.every((p, i) => p === c.parts[i])) return c;
+  return { ...c, parts: [...parts, ...ctx.parts], wires: [...c.wires, ...ctx.wires] };
 }
 
 export const LAB_VCC = 'lab~vcc';

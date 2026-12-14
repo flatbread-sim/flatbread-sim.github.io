@@ -6,7 +6,7 @@ import { createRegistry } from '../parts/registry';
 import { dipHoles } from '../board/place';
 import { customType, shellDef, isCustom, customId, uses, type ChipDesign } from '../lab/model';
 import { expandCircuit } from '../lab/expand';
-import { lsDesign } from '../lab/lsDesigns';
+import { libOf, lsDesign } from '../lab/lsDesigns';
 import type { Warning } from '../engine/simulator';
 import { traces } from './frame';
 import { starterCircuit } from './starter';
@@ -203,7 +203,7 @@ export const useStore = create<Store>((set, get) => ({
   },
   deleteChip(id) {
     const c = get().circuit;
-    const lib = new Map((c.chips ?? []).map((d) => [d.id, d]));
+    const lib = libOf(c.chips);
     const used = c.parts.some((p) => isCustom(p.type) && customId(p.type) === id) || (c.chips ?? []).some((d) => d.id !== id && uses(d, lib).has(id));
     if (used) return false;
     get().edit((x) => ({ ...x, chips: (x.chips ?? []).filter((d) => d.id !== id) }));

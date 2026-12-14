@@ -1,6 +1,7 @@
+import { isBuiltin, libOf } from '../../lab/lsDesigns';
 import { useState } from 'react';
 import { chipLabel, customId, designProblems, isCustom, pinOrder, pinout, type ChipDesign, type LabEl } from '../../lab/model';
-import { GATE_KINDS, type GateKind } from '../../parts/gates';
+import { fixedInputs, GATE_KINDS, type GateKind } from '../../parts/gates';
 import { Value } from '../Inspector';
 import { registry, useStore } from '../store';
 import { deleteSelection } from './LabView';
@@ -15,7 +16,8 @@ export function LabPanel() {
   const chips = useStore((s) => s.circuit.chips) ?? [];
   const [note, setNote] = useState<string | null>(null);
   const problems = designProblems(draft);
-  const isSaved = chips.some((c) => c.id === draft.id);
+  const builtin = isBuiltin(draft.id);
+  const isSaved = builtin || chips.some((c) => c.id === draft.id);
   const dirty = savedJson !== JSON.stringify(draft);
   const change = useLab.getState().change;
 
@@ -38,7 +40,7 @@ export function LabPanel() {
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
       <p className="fb-dim">
-        {isSaved ? (dirty ? 'Unsaved changes' : 'Saved in your chip library') : 'Not saved yet'}. Inputs are powered and switchable here; on the board the chip needs +5 V on VCC and ground on GND like any other.
+        {builtin ? 'A ready-made block. Duplicate it to make your own version' : isSaved ? (dirty ? 'Unsaved changes' : 'Saved in your chip library') : 'Not saved yet'}. Inputs are powered and switchable here; on the board the chip needs +5 V on VCC and ground on GND like any other.
       </p>
       {problems.length > 0 && (
         <ul className="fb-warnings">
@@ -48,9 +50,9 @@ export function LabPanel() {
         </ul>
       )}
       <div className="fb-actions">
-        <button className="primary" disabled={!!problems.length || (isSaved && !dirty)} onClick={save}>
+        {!builtin && <button className="primary" disabled={!!problems.length || (isSaved && !dirty)} onClick={save}>
           {isSaved ? 'Save changes' : 'Save as chip'}
-        </button>
+        </button>}
         {isSaved && (
           <button
             onClick={() => {
@@ -87,12 +89,12 @@ function Selected({ el }: { el: LabEl }) {
             <select value={el.gate} onChange={(e) => setGate(el, e.target.value as GateKind)}>
               {GATE_KINDS.map((g) => (
                 <option key={g} value={g}>
-                  {g.toUpperCase()}
+                  {g === 'tri' ? 'Tri-state buffer' : g.toUpperCase()}
                 </option>
               ))}
             </select>
           </label>
-          {el.gate !== 'not' && (
+          {!fixedInputs(el.gate) && (
             <div className="fb-row">
               Inputs
               <div className="fb-seg" role="radiogroup" aria-label="Inputs">
@@ -126,6 +128,7 @@ function Selected({ el }: { el: LabEl }) {
         </>
       )}
       {el.kind === 'block' && <BlockSel el={el} />}
+      {el.kind === 'tie' && <p className="fb-dim">{el.level === '1' ? 'Tied to +5 V: always high.' : 'Tied to ground: always low.'}</p>}
       <div className="fb-actions">
         <button className="danger" onClick={deleteSelection}>
           Delete
@@ -136,7 +139,7 @@ function Selected({ el }: { el: LabEl }) {
 }
 
 function setGate(el: Extract<LabEl, { kind: 'gate' }>, gate: GateKind, n = el.n) {
-  const count = gate === 'not' ? 1 : Math.max(2, n);
+  const count = fixedInputs(gate) ?? Math.max(2, n);
   const keep = ['A', 'B', 'C', 'D'].slice(0, count);
   useLab.getState().change((d) => ({
     ...d,
@@ -150,7 +153,7 @@ function BlockSel({ el }: { el: Extract<LabEl, { kind: 'block' }> }) {
   const def = registry.get(el.type);
   const chips = useStore((s) => s.circuit.chips) ?? [];
   if (!def) return <p className="fb-dim">Unknown chip {el.type}</p>;
-  const inner = isCustom(el.type) ? chips.find((c) => c.id === customId(el.type)) : undefined;
+  const inner = isCustom(el.type) ? libOf(chips).get(customId(el.type)) : undefined;
   return (
     <>
       <p>

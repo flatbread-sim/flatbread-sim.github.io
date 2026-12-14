@@ -4,10 +4,11 @@ import { Simulator } from '../../engine/simulator';
 import { endpointNode, labCircuit, labPinNode, LAB_PREFIX } from '../../lab/expand';
 import type { ChipDesign } from '../../lab/model';
 import type { GateKind } from '../../parts/gates';
+import { libOf } from '../../lab/lsDesigns';
 import { newId, registry, useStore } from '../store';
 
 /** What the lab palette places: an element without its id and position. */
-export type LabTemplate = { kind: 'gate'; gate: GateKind; n: number } | { kind: 'in' | 'out' } | { kind: 'block'; type: string };
+export type LabTemplate = { kind: 'gate'; gate: GateKind; n: number } | { kind: 'tie'; level: '0' | '1' } | { kind: 'in' | 'out' } | { kind: 'block'; type: string };
 
 export type LabTool = { kind: 'select' } | { kind: 'wire' } | { kind: 'place'; what: LabTemplate };
 export type LabSel = { kind: 'el' | 'wire'; id: string } | null;
@@ -55,7 +56,7 @@ function load(): Saved {
   return { draft: halfAdder(), inputs: {} };
 }
 
-const lib = () => new Map((useStore.getState().circuit.chips ?? []).map((d) => [d.id, d]));
+const lib = () => libOf(useStore.getState().circuit.chips);
 const build = (d: ChipDesign, inputs: Record<string, boolean>) => labCircuit(d, inputs, registry, lib());
 
 const start = load();

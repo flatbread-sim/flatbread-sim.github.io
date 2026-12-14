@@ -1,9 +1,9 @@
 import type { Logic } from '../engine/logic';
 import { EepromEditor } from './EepromEditor';
-import { sim } from './store';
+import { registry, sim } from './store';
 import { ChipPeek } from './lab/ChipPeek';
 import { isCustom } from '../lab/model';
-import { hasLsDesign } from '../lab/lsDesigns';
+import { hasLsDesign, lsDesign } from '../lab/lsDesigns';
 import { LsPeek } from './lab/LsPeek';
 
 /**
@@ -138,8 +138,28 @@ export function Bits({ bits, labels }: { bits: Logic[]; labels: string[] }) {
 
 export const num = (bits: Logic[]) => (bits.every((b) => b === '0' || b === '1') ? bits.reduce((n, b, i) => n | (b === '1' ? 1 << i : 0), 0) : null);
 
+/**
+ * The bits a register holds. Chips that run as gates keep them in their
+ * flip-flop blocks; whole-chip models keep them in their state.
+ */
+function held(partId: string, type: string): Logic[] | null {
+  const d = lsDesign(registry.get(type));
+  if (!d || !sim.isPowered(partId)) return null;
+  const blocks = d.elements.filter((e) => e.kind === 'block');
+  try {
+    return blocks.map((e) => sim.holeValue(`${partId}/${e.id}:Q`));
+  } catch {
+    return null;
+  }
+}
+
+const heldNumber = (partId: string, type: string, fallback: unknown): number | null => {
+  const bits = held(partId, type);
+  return bits ? num(bits) : ((fallback as number | undefined) ?? null);
+};
+
 function Counter({ partId, v }: { partId: string; v: (p: string) => Logic }) {
-  const q = sim.partState(partId).q as number | null;
+  const q = heldNumber(partId, '74LS161', sim.partState(partId).q);
   const bits: Logic[] = q === null ? ['X', 'X', 'X', 'X'] : [3, 2, 1, 0].map((i) => (((q >> i) & 1) === 1 ? '1' : '0'));
   const mode =
     v('CLR') === '0' ? 'Clearing (CLR low)' : v('LOAD') === '0' ? 'Will load D C B A on the next rising clock' : v('ENP') === '1' && v('ENT') === '1' ? 'Counting up on each rising clock' : 'Holding (ENP or ENT low)';
@@ -155,7 +175,7 @@ function Counter({ partId, v }: { partId: string; v: (p: string) => Logic }) {
 }
 
 function Register({ partId, v }: { partId: string; v: (p: string) => Logic }) {
-  const q = sim.partState(partId).q as number | null;
+  const q = heldNumber(partId, '74LS173', sim.partState(partId).q);
   const bits: Logic[] = q === null ? ['X', 'X', 'X', 'X'] : [3, 2, 1, 0].map((i) => (((q >> i) & 1) === 1 ? '1' : '0'));
   const shown = v('M') === '0' && v('N') === '0';
   const loading = v('G1') === '0' && v('G2') === '0';
@@ -213,7 +233,7 @@ function Adder({ v }: { v: (p: string) => Logic }) {
 function FlipFlops({ partId, v, kind }: { partId: string; v: (p: string) => Logic; kind: 'd' | 'jk' }) {
   const s = sim.partState(partId);
   const row = (n: '1' | '2') => {
-    const q = s[`q${n}`] as Logic;
+    const q = (s[`q${n}`] as Logic | undefined) ?? v(`${n}Q`);
     const pre = v(`${n}PRE`);
     const clr = v(`${n}CLR`);
     let mode: string;
@@ -238,7 +258,7 @@ function FlipFlops({ partId, v, kind }: { partId: string; v: (p: string) => Logi
 }
 
 function Octal({ partId, v }: { partId: string; v: (p: string) => Logic }) {
-  const q = [...(sim.partState(partId).q as Logic[])].reverse();
+  const q = [...((held(partId, '74LS273') ?? (sim.partState(partId).q as Logic[] | undefined)) ?? Array<Logic>(8).fill('Z'))].reverse();
   const n = num([...q].reverse());
   return (
     <Section>

@@ -8,7 +8,10 @@ import type { GateKind } from '../parts/gates';
  * by plugging its real insides back into the circuit (never a black box).
  */
 export type LabEl =
-  | { id: string; kind: 'gate'; gate: GateKind; n: number; x: number; y: number }
+  /** `init` is the value the gate's output starts at on power-up, for gates in a latch. */
+  | { id: string; kind: 'gate'; gate: GateKind; n: number; x: number; y: number; init?: '0' | '1' }
+  /** A wire tied high (+5 V) or low (ground). */
+  | { id: string; kind: 'tie'; level: '0' | '1'; x: number; y: number }
   | { id: string; kind: 'in' | 'out'; name: string; x: number; y: number }
   /** A whole chip inside the chip: a 74LS part or another custom chip. Its power is wired for you. */
   | { id: string; kind: 'block'; type: string; x: number; y: number };
@@ -27,6 +30,8 @@ export interface ChipDesign {
   wires: LabWire[];
   /** Pin element ids in pin-number order (power pins excluded). Missing: inputs then outputs, top to bottom. */
   order?: string[];
+  /** Where VCC and GND go, for chips like the 74LS76 that break the usual corners. */
+  power?: { vcc: number; gnd: number; size: number };
 }
 
 export const CUSTOM = 'custom:';
@@ -65,14 +70,16 @@ export interface Pinout {
  */
 export function pinout(d: ChipDesign): Pinout {
   const pins = pinOrder(d);
-  const size = Math.max(8, pins.length + 2 + ((pins.length + 2) % 2));
+  const size = d.power?.size ?? Math.max(8, pins.length + 2 + ((pins.length + 2) % 2));
+  const gndAt = d.power?.gnd ?? size / 2;
+  const vccAt = d.power?.vcc ?? size;
   const out: PinDef[] = [];
   const element: Record<string, string> = {};
   let k = 0;
   let nc = 0;
   for (let n = 1; n <= size; n++) {
-    if (n === size / 2) out.push({ name: 'GND', dir: 'gnd' });
-    else if (n === size) out.push({ name: 'VCC', dir: 'vcc' });
+    if (n === gndAt) out.push({ name: 'GND', dir: 'gnd' });
+    else if (n === vccAt) out.push({ name: 'VCC', dir: 'vcc' });
     else if (k < pins.length) {
       const p = pins[k++];
       out.push({ name: p.name, dir: p.kind === 'in' ? 'in' : 'out' });

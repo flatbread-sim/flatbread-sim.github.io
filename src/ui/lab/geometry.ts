@@ -1,5 +1,6 @@
 import type { LabEl } from '../../lab/model';
 import type { PartDef, PinDef } from '../../parts/types';
+import { fixedInputs } from '../../parts/gates';
 
 /** Gate lab drawing grid: every port sits on a multiple of 10. */
 export const GRID = 10;
@@ -21,7 +22,7 @@ export interface Box {
   h: number;
 }
 
-export const gateInputs = (el: Extract<LabEl, { kind: 'gate' }>) => (el.gate === 'not' ? 1 : el.n);
+export const gateInputs = (el: Extract<LabEl, { kind: 'gate' }>) => fixedInputs(el.gate) ?? el.n;
 export const gateHeight = (n: number) => (n === 1 ? 20 : n * 20);
 
 /** A block's pins split into sides: inputs on the left, the rest on the right. Power is wired for you. */
@@ -39,6 +40,7 @@ export function elBox(el: LabEl, registry: Map<string, PartDef>): Box {
     return el.gate === 'not' ? { x: el.x, y: el.y - 6, w: 60, h: h + 12 } : { x: el.x, y: el.y, w: 60, h };
   }
   if (el.kind === 'in' || el.kind === 'out') return { x: el.x, y: el.y, w: 60, h: 20 };
+  if (el.kind === 'tie') return { x: el.x, y: el.y, w: 40, h: 20 };
   const def = registry.get((el as Extract<LabEl, { kind: 'block' }>).type);
   const { left, right } = def ? blockSides(def) : { left: [], right: [] };
   return { x: el.x, y: el.y, w: BLOCK_W, h: BLOCK_HEAD + Math.max(left.length, right.length, 1) * 20 };
@@ -53,6 +55,7 @@ export function elPorts(el: LabEl, registry: Map<string, PartDef>): Port[] {
   }
   if (el.kind === 'in') return [{ name: 'P', x: el.x + 60, y: el.y + 10, side: 'r' }];
   if (el.kind === 'out') return [{ name: 'P', x: el.x, y: el.y + 10, side: 'l' }];
+  if (el.kind === 'tie') return [{ name: 'Y', x: el.x + 40, y: el.y + 10, side: 'r' }];
   const def = registry.get((el as Extract<LabEl, { kind: 'block' }>).type);
   if (!def) return [];
   const { left, right } = blockSides(def);
@@ -72,7 +75,7 @@ export function endpointXY(els: Map<string, LabEl>, ep: string, registry: Map<st
 }
 
 /** An orthogonal route between two ports, leaving each one outward. */
-export function wireRoute(a: Port, b: Port, lane?: number): string {
+export function wireRoute(a: Port, b: Port, lane?: number, back = 0): string {
   // Run from the output-ish (right side) end when there is one.
   const [p, q] = a.side === 'l' && b.side === 'r' ? [b, a] : [a, b];
   const out = p.side === 'r' ? 1 : -1;
@@ -82,9 +85,10 @@ export function wireRoute(a: Port, b: Port, lane?: number): string {
     return p.y === q.y ? `M${p.x} ${p.y}H${q.x}` : `M${p.x} ${p.y}H${mx}V${q.y}H${q.x}`;
   }
   // Going backwards: step out, around and in.
-  const x1 = p.x + out * 10;
-  const x2 = q.x + inn * 10;
-  const my = snap((p.y + q.y) / 2) + (p.y === q.y ? 20 : 0);
+  // `back` spreads several such wires apart so different nets never share a line.
+  const x1 = p.x + out * (8 + 4 * back);
+  const x2 = q.x + inn * (8 + 4 * back);
+  const my = snap((p.y + q.y) / 2) + (p.y === q.y ? 20 : 0) + 4 * back;
   return `M${p.x} ${p.y}H${x1}V${my}H${x2}V${q.y}H${q.x}`;
 }
 
@@ -133,10 +137,17 @@ export function routeWires(wires: Array<{ id: string; a: string; b: string }>, e
     need.sort((a, b) => bySrc.get(a)!.p.y - bySrc.get(b)!.p.y).forEach((s, i) => lane.set(s, i));
   }
   const out = new Map<string, Route>();
+  const backs = new Map<number, number>();
   for (const e of ends) {
     if (!e) continue;
     const l = lane.get(e.src);
-    const d = wireRoute(e.p, e.q, l);
+    const forward = e.p.side === 'r' && e.q.side === 'l' && e.q.x > e.p.x + 10;
+    let back = 0;
+    if (!forward) {
+      back = backs.get(e.q.x) ?? 0;
+      backs.set(e.q.x, back + 1);
+    }
+    const d = wireRoute(e.p, e.q, l, back % 4);
     const dots: Route['dots'] = [];
     const g = bySrc.get(e.src);
     if (g && l !== undefined && g.qs.length > 1 && e.q.y !== e.p.y) {
