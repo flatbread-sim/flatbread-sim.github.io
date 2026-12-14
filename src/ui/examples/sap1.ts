@@ -103,7 +103,8 @@ const SAP1_INFO = {
   description: [
     'The classic 8-bit breadboard computer, built only from 74LS chips, two EEPROMs of microcode and jumper wires. It is running a program that counts up by 3 past 255 (the carry flag), then back down to 0 (the zero flag), forever.',
     'Left column, top to bottom: clock and programming switches, memory address register and 16 bytes of RAM, RAM output and instruction register, control logic. Right column: program counter and A register, ALU with zero detect, B register with flags and the display, output register with its digit decoders.',
-    'Each instruction takes five clock steps: two to fetch, up to three to execute. Watch them on the T0–T2 traces below.',
+    'Bottom row: LEDs for the control word (HLT MI RI RO IO II AI AO, then EO SU BI OI CE CO J FI), MAR and RAM on the left; PC, ALU (with carry and zero), B and the flags on the right. The bus, opcode, step and A register have LEDs beside their chips. A lit LED is a 1, or a control signal switched on.',
+    'Each instruction takes five clock steps: two to fetch, up to three to execute. Watch them on the step LEDs or the T0–T2 traces below.',
     'Instructions (high nibble): 1 LDA, 2 ADD, 3 SUB, 4 STA, 5 LDI, 6 JMP, 7 JC, 8 JZ, E OUT, F HLT. To key in your own program, turn on PROG, set an address and a byte on the DIP switches and press WRITE.',
   ].join('\n\n'),
 };
@@ -211,6 +212,28 @@ class Kit {
     return `${id}.OUT`;
   }
 
+  /**
+   * A 10-LED bar showing named signals, most significant on the left. An
+   * active-high signal drives an anode (cathode to ground); an active-low one
+   * sinks a cathode (anode to +5 V), so a lit LED always means "asserted".
+   */
+  bar(id: string, board: string, leds: Array<string | null>) {
+    const pins = this.chip(id, 'ledbar', board);
+    leds.forEach((name, i) => {
+      if (!name) return;
+      const [net, low] = name.startsWith('~') ? [name.slice(1), true] : [name, false];
+      const a = pins[`A${i + 1}`];
+      const k = pins[`K${i + 1}`];
+      if (low) {
+        this.hi(a);
+        this.on(net, 'blue', k);
+      } else {
+        this.on(net, 'green', a);
+        this.lo(k);
+      }
+    });
+  }
+
   /** Add pins to a named signal. Every pin on it gets joined, in board order, when the build is done. */
   on(name: string, color: string, ...ends: HoleId[]) {
     const net = this.nets.get(name) ?? { color, ends: [] };
@@ -290,6 +313,8 @@ export function sap1Circuit(program: number[] = SAP1_PROGRAMS.count.bytes): Circ
   const R2 = k.board('alu', 'ALU & zero flag', W, H);
   const R3 = k.board('bfl', 'B, flags & display', W, 2 * H);
   const R4 = k.board('out', 'Output', W, 3 * H);
+  const L5 = k.board('leds1', 'Control word & RAM LEDs', 0, 4 * H);
+  const R5 = k.board('leds2', 'PC, ALU, B & flags LEDs', W, 4 * H);
   k.parts.push({ id: 'psu', type: 'charger', pins: { '+': railHole(L1, 'T+', 1), '-': railHole(L1, 'T-', 1) }, props: { plugged: true, pos: { x: -128, y: 4 } } });
   k.claim(railHole(L1, 'T+', 1), railHole(L1, 'T-', 1));
   k.feed(L1, L2);
@@ -299,6 +324,8 @@ export function sap1Circuit(program: number[] = SAP1_PROGRAMS.count.bytes): Circ
   k.feed(R1, R2);
   k.feed(R2, R3);
   k.feed(R3, R4);
+  k.feed(L4, L5);
+  k.feed(R4, R5);
 
   const bus = (bit: number, ...ends: HoleId[]) => k.on(`BUS${bit}`, BUS, ...ends);
   const sig = (name: string, ...ends: HoleId[]) => k.on(name, CTRL, ...ends);
@@ -545,6 +572,26 @@ export function sap1Circuit(program: number[] = SAP1_PROGRAMS.count.bytes): Circ
     bus(b, h);
     k.pull(`rb${b}`, hole(R3, 'b', col));
   }
+
+  // ---- LEDs, as on the real build: a lit LED means a 1, or a control signal asserted
+  const bits8 = (pre: string) => [7, 6, 5, 4, 3, 2, 1, 0].map((b) => `${pre}${b}`);
+  const bits4 = (pre: string) => [3, 2, 1, 0].map((b) => `${pre}${b}`);
+  k.skip(L1, 1);
+  k.bar('led_bus', L1, bits8('BUS'));
+  k.bar('led_ir', L3, [...bits4('OP'), null, null, null, null]);
+  for (let t = 0; t < 5; t++) k.on(`STEP${t}`, MISC, dec[`Y${t}`]);
+  k.bar('led_step', L4, ['~STEP0', '~STEP1', '~STEP2', '~STEP3', '~STEP4', null, null, null, null, null]);
+  k.bar('led_a', R1, bits8('A'));
+  const low = new Set(['MI', 'RO', 'IO', 'II', 'AI', 'AO', 'EO', 'BI', 'CO', 'J', 'FI']);
+  const ctl = (names: string[]) => names.map((n) => (low.has(n) ? `~${n}` : n));
+  k.bar('led_ctl1', L5, ctl(SAP1_SIGNALS.slice(0, 8)));
+  k.bar('led_ctl2', L5, ctl(SAP1_SIGNALS.slice(8)));
+  k.bar('led_mar', L5, bits4('ADDR'));
+  k.bar('led_ram', L5, bits8('RD'));
+  k.bar('led_pc', R5, bits4('PC'));
+  k.bar('led_alu', R5, [...bits8('SUM'), 'CARRY', 'ZERO']);
+  k.bar('led_b', R5, bits8('B'));
+  k.bar('led_flags', R5, ['CF', 'ZF']);
 
   // ---- output register and digit decoders (right, board 4)
   const out = k.chip('u35', '74LS273', R4);
