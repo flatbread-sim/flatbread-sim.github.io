@@ -19,6 +19,10 @@ export const BoardBase = memo(function BoardBase({ showStrips = true }: { showSt
         <pattern id="fbStrips" x="33" y="77" width="14" height="70" patternUnits="userSpaceOnUse">
           <rect x="6" y="7" width="2" height="56" rx="1" fill="#A6D9BC" />
         </pattern>
+        {/* The lower half needs its own origin, or the 70-unit tile splits a strip between rows b and c. */}
+        <pattern id="fbStripsLower" x="33" y="175" width="14" height="70" patternUnits="userSpaceOnUse">
+          <rect x="6" y="7" width="2" height="56" rx="1" fill="#A6D9BC" />
+        </pattern>
         <pattern id="fbRail" x="47" y="19" width="84" height="14" patternUnits="userSpaceOnUse">
           {[7, 21, 35, 49, 63].map((cx) => (
             <circle key={cx} cx={cx} cy="7" r="3" fill="#3A332C" />
@@ -43,7 +47,7 @@ export const BoardBase = memo(function BoardBase({ showStrips = true }: { showSt
       {showStrips && (
         <g>
           <rect x="33" y="77" width="882" height="70" fill="url(#fbStrips)" />
-          <rect x="33" y="175" width="882" height="70" fill="url(#fbStrips)" />
+          <rect x="33" y="175" width="882" height="70" fill="url(#fbStripsLower)" />
           <line x1="54" y1="26" x2="866" y2="26" stroke="#F2B9B2" strokeWidth="2" />
           <line x1="54" y1="40" x2="866" y2="40" stroke="#B3CBEF" strokeWidth="2" />
           <line x1="54" y1="282" x2="866" y2="282" stroke="#B3CBEF" strokeWidth="2" />
