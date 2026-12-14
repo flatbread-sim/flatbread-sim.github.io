@@ -1,4 +1,5 @@
 import type { Logic } from '../engine/logic';
+import { EepromEditor } from './EepromEditor';
 import { sim } from './store';
 
 /**
@@ -30,10 +31,17 @@ export function ChipInside({ partId, type, pinNumber }: { partId: string; type: 
   if (type === '74LS173') return <Register partId={partId} v={v} />;
   if (type === '74LS245') return <Transceiver v={v} />;
   if (type === '74LS283') return <Adder v={v} />;
+  if (type === '74LS74') return <FlipFlops partId={partId} v={v} kind="d" />;
+  if (type === '74LS76' || type === '74LS107') return <FlipFlops partId={partId} v={v} kind="jk" />;
+  if (type === '74LS273') return <Octal partId={partId} v={v} />;
+  if (type === '74LS138') return <Decoder v={v} />;
+  if (type === '74LS157') return <Mux v={v} />;
+  if (type === '74LS189') return <Ram partId={partId} v={v} />;
+  if (type === '28C16') return <EepromEditor partId={partId} v={v} />;
   return null;
 }
 
-function Section({ children }: { children: React.ReactNode }) {
+export function Section({ children }: { children: React.ReactNode }) {
   return (
     <div className="fb-inside">
       <h3 className="fb-label">Inside the chip</h3>
@@ -101,7 +109,7 @@ function Gates({ gates, v, num }: { gates: Array<[string[], string, GateKind]>; 
 
 // ------------------------------------------------------- stored values
 
-function Bits({ bits, labels }: { bits: Logic[]; labels: string[] }) {
+export function Bits({ bits, labels }: { bits: Logic[]; labels: string[] }) {
   return (
     <div className="fb-bits">
       {bits.map((b, i) => (
@@ -114,7 +122,7 @@ function Bits({ bits, labels }: { bits: Logic[]; labels: string[] }) {
   );
 }
 
-const num = (bits: Logic[]) => (bits.every((b) => b === '0' || b === '1') ? bits.reduce((n, b, i) => n | (b === '1' ? 1 << i : 0), 0) : null);
+export const num = (bits: Logic[]) => (bits.every((b) => b === '0' || b === '1') ? bits.reduce((n, b, i) => n | (b === '1' ? 1 << i : 0), 0) : null);
 
 function Counter({ partId, v }: { partId: string; v: (p: string) => Logic }) {
   const q = sim.partState(partId).q as number | null;
@@ -182,6 +190,105 @@ function Adder({ v }: { v: (p: string) => Logic }) {
         {show(a)} + {show(b)} + {show(c)} = <b>{show(s)}</b>
       </p>
       <Bits bits={['C4', 'S4', 'S3', 'S2', 'S1'].map(v)} labels={['C4', 'S4', 'S3', 'S2', 'S1']} />
+    </Section>
+  );
+}
+
+// ------------------------------------------------------- flip-flops
+
+function FlipFlops({ partId, v, kind }: { partId: string; v: (p: string) => Logic; kind: 'd' | 'jk' }) {
+  const s = sim.partState(partId);
+  const row = (n: '1' | '2') => {
+    const q = s[`q${n}`] as Logic;
+    const pre = v(`${n}PRE`);
+    const clr = v(`${n}CLR`);
+    let mode: string;
+    if (pre === '0' && clr === '0') mode = 'Preset and clear both low: Q and Q̅ forced high';
+    else if (pre === '0') mode = 'Preset low: forced to 1';
+    else if (clr === '0') mode = 'Clear low: forced to 0';
+    else if (kind === 'd') mode = `Takes D (${v(`${n}D`)}) on the next rising clock`;
+    else {
+      const j = v(`${n}J`);
+      const k = v(`${n}K`);
+      const what = j === '1' && k === '1' ? 'toggle' : j === '1' ? 'set to 1' : k === '1' ? 'reset to 0' : j === '0' && k === '0' ? 'hold' : 'unknown';
+      mode = `Will ${what} on the next falling clock`;
+    }
+    return (
+      <div className="fb-ff" key={n}>
+        <Bits bits={[q]} labels={[`${n}Q`]} />
+        <span className="fb-inside-line">{mode}</span>
+      </div>
+    );
+  };
+  return <Section>{[row('1'), row('2')]}</Section>;
+}
+
+function Octal({ partId, v }: { partId: string; v: (p: string) => Logic }) {
+  const q = [...(sim.partState(partId).q as Logic[])].reverse();
+  const n = num([...q].reverse());
+  return (
+    <Section>
+      <Bits bits={q} labels={['Q8', 'Q7', 'Q6', 'Q5', 'Q4', 'Q3', 'Q2', 'Q1']} />
+      <p className="fb-inside-line">
+        Holds <b className="mono">{n === null ? '?' : `${n} (0x${n.toString(16).padStart(2, '0').toUpperCase()})`}</b> ·{' '}
+        {v('CLR') === '0' ? 'Clearing (CLR low)' : 'Loads D1–D8 on each rising clock'}
+      </p>
+    </Section>
+  );
+}
+
+function Decoder({ v }: { v: (p: string) => Logic }) {
+  const en = v('G1') === '1' && v('G2A') === '0' && v('G2B') === '0';
+  const sel = num(['A', 'B', 'C'].map(v));
+  const Y = [7, 6, 5, 4, 3, 2, 1, 0];
+  return (
+    <Section>
+      <Bits bits={Y.map((k) => v(`Y${k}`))} labels={Y.map((k) => `Y${k}`)} />
+      <p className="fb-inside-line">
+        {!en ? 'Disabled: every output high (needs G1 high, G2A and G2B low).' : sel === null ? 'Select inputs unknown.' : (
+          <>
+            C B A = <b className="mono">{sel}</b>, so <b className="mono">Y{sel}</b> is pulled low.
+          </>
+        )}
+      </p>
+    </Section>
+  );
+}
+
+function Mux({ v }: { v: (p: string) => Logic }) {
+  const side = v('G') === '1' ? null : v('SEL') === '0' ? 'A' : v('SEL') === '1' ? 'B' : '?';
+  return (
+    <Section>
+      <Bits bits={['4Y', '3Y', '2Y', '1Y'].map(v)} labels={['4Y', '3Y', '2Y', '1Y']} />
+      <p className="fb-inside-line">
+        {side === null ? 'Strobe G̅ high: every Y held low.' : (
+          <>
+            Passing the <b>{side}</b> inputs to Y (SEL {side === 'A' ? 'low' : side === 'B' ? 'high' : 'unknown'}).
+          </>
+        )}
+      </p>
+    </Section>
+  );
+}
+
+function Ram({ partId, v }: { partId: string; v: (p: string) => Logic }) {
+  const mem = sim.partState(partId).mem as Array<number | null>;
+  const addr = num(['A0', 'A1', 'A2', 'A3'].map(v));
+  const cs = v('CS') === '0';
+  const we = v('WE') === '0';
+  return (
+    <Section>
+      <div className="fb-mem">
+        {mem.map((w, a) => (
+          <div key={a} className={`fb-word${a === addr ? (cs && we ? ' write' : ' on') : ''}`}>
+            <span>{a.toString(16).toUpperCase()}</span>
+            <b>{w === null ? '????' : w.toString(2).padStart(4, '0')}</b>
+          </div>
+        ))}
+      </div>
+      <p className="fb-inside-line">
+        {!cs ? 'Not selected (CS̅ high): outputs off.' : we ? `Writing D4–D1 into word ${addr ?? '?'}.` : `Reading word ${addr ?? '?'}; the outputs show it inverted.`}
+      </p>
     </Section>
   );
 }

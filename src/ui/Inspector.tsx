@@ -85,6 +85,14 @@ export function Inspector() {
                   <button key={c} aria-label={c} className={`fb-swatch c-${c}${part.props?.color === c ? ' on' : ''}`} onClick={() => st.setProps(part.id, { color: c })} />
                 ))}
               </div>
+              <div className="fb-actions">
+                <button
+                  title="Swap the anode and cathode legs"
+                  onClick={() => st.edit((c) => ({ ...c, parts: c.parts.map((p) => (p.id === part.id ? { ...p, pins: { A: p.pins.K, K: p.pins.A } } : p)) }))}
+                >
+                  Flip LED
+                </button>
+              </div>
             </>
           )}
           {def.package.kind === 'dip' && (

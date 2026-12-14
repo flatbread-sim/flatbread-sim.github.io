@@ -308,7 +308,7 @@ export class Simulator {
 
     if (!powered) {
       // A dark chip drives nothing and forgets its state.
-      if (p.powered) p.state = p.def.initState?.(props) ?? {};
+      if (p.powered && !p.def.nonVolatile) p.state = p.def.initState?.(props) ?? {};
       p.powered = false;
       for (const pin of p.def.pins) if (DRIVES.has(pin.dir)) this.drive(i, pin.name, { value: 'Z', strength: 'strong' }, 0);
       p.prev = inputs;

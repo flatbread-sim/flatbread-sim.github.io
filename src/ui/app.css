@@ -167,3 +167,19 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fb-arrow.off { color: var(--faint); }
 .fb-sum { margin: 0 !important; font-size: 16px; }
 .fb-sum b { color: var(--hi); }
+.fb-ff { display: flex; align-items: center; gap: 10px; }
+.fb-mem { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.fb-word { display: flex; justify-content: space-between; padding: 2px 5px; border-radius: 5px; background: #23272d; font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+.fb-word span { color: var(--faint); }
+.fb-word.on { background: #163a28; color: var(--hi); }
+.fb-word.write { background: #3a2a10; color: var(--amber); }
+.fb-ee-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.fb-ee { display: flex; flex-direction: column; gap: 2px; }
+.fb-ee-row { display: grid; grid-template-columns: 30px repeat(8, 1fr); gap: 2px; align-items: center; }
+.fb-ee-addr { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--faint); }
+.fb-ee-byte { all: unset; box-sizing: border-box; text-align: center; padding: 2px 0; border-radius: 4px; background: #23272d; color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 11px; cursor: text; width: 100%; }
+.fb-ee-byte.blank { color: var(--faint); }
+.fb-ee-byte.on { background: #163a28; color: var(--hi); }
+.fb-ee-byte.at { outline: 1px solid var(--amber); }
+.fb-ee-byte.edit { outline: 1px solid var(--amber); background: #111; }
+.fb-ee-paste textarea { width: 100%; box-sizing: border-box; background: #111; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; font-size: 11px; }

@@ -8,8 +8,11 @@ const SECTIONS: Array<{ title: string; types: string[] }> = [
   { title: 'Outputs', types: ['led'] },
   { title: 'Passive', types: ['resistor'] },
   { title: 'Gates', types: ['74LS00', '74LS02', '74LS04', '74LS08', '74LS32', '74LS86'] },
-  { title: 'Counters & registers', types: ['74LS161', '74LS173'] },
+  { title: 'Decoders & muxes', types: ['74LS138', '74LS157'] },
+  { title: 'Flip-flops', types: ['74LS74', '74LS76', '74LS107'] },
+  { title: 'Counters & registers', types: ['74LS161', '74LS173', '74LS273'] },
   { title: 'Bus & arithmetic', types: ['74LS245', '74LS283'] },
+  { title: 'Memory', types: ['74LS189', '28C16'] },
 ];
 
 const HINT: Record<string, string> = {

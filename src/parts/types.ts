@@ -53,13 +53,15 @@ export interface PartDef {
   /** Short human name for the palette and inspector. */
   title: string;
   description: string;
-  category: 'power' | 'input' | 'output' | 'passive' | 'gate' | 'sequential' | 'bus' | 'arithmetic';
+  category: 'power' | 'input' | 'output' | 'passive' | 'gate' | 'sequential' | 'bus' | 'arithmetic' | 'memory';
   /** Physical package, used for placement and drawing. */
   package: { kind: 'dip'; pins: number } | { kind: 'free' };
   pins: PinDef[];
   /** Typical propagation delay from input change to output change, in ns. */
   delayNs: number;
   initState?(props: Props): State;
+  /** Keeps its state through power loss (EEPROM). Other chips forget when unpowered. */
+  nonVolatile?: boolean;
   /** Pin pairs that are joined by metal (a closed switch contact). Changing these rebuilds the nets. */
   links?(props: Props): Array<[string, string]>;
   evaluate(ctx: EvalContext): EvalResult;

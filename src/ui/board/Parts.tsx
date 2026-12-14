@@ -105,12 +105,15 @@ export function LedView({ part, selected, state, onDown }: PartViewProps) {
   const lit = state.lit === true;
   return (
     <g className="fb-part" onPointerDown={(e) => onDown(e, part)}>
-      <line x1={a.x} y1={a.y} x2={m.x} y2={m.y} stroke={INK} strokeWidth="1.6" />
-      <line x1={k.x} y1={k.y} x2={m.x} y2={m.y} stroke={INK} strokeWidth="1.6" strokeDasharray="0" />
+      {/* Anode: the long leg, drawn with a kink. Cathode: straight, and the lens has a flat on that side. */}
+      <polyline points={`${a.x},${a.y} ${a.x + (m.x - a.x) * 0.45 + (m.y - a.y) * 0.18},${a.y + (m.y - a.y) * 0.45 - (m.x - a.x) * 0.18} ${m.x},${m.y}`} fill="none" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      <line x1={k.x} y1={k.y} x2={m.x} y2={m.y} stroke={INK} strokeWidth="1.6" />
       <circle cx={a.x} cy={a.y} r="1.8" fill={INK} />
       <circle cx={k.x} cy={k.y} r="1.8" fill={INK} />
       {lit && <circle cx={m.x} cy={m.y} r="14" fill={onC} fillOpacity="0.3" />}
-      <circle cx={m.x} cy={m.y} r="6.5" fill={lit ? onC : offC} stroke={INK} strokeWidth="1.5" />
+      <g transform={`translate(${m.x} ${m.y}) rotate(${(Math.atan2(k.y - a.y, k.x - a.x) * 180) / Math.PI})`}>
+        <path d="M 4.6 -4.6 A 6.5 6.5 0 1 0 4.6 4.6 Z" fill={lit ? onC : offC} stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+      </g>
       <circle cx={m.x - 2} cy={m.y - 2.2} r="1.6" fill="#fff" fillOpacity={lit ? 0.85 : 0.25} />
       {selected && <circle cx={m.x} cy={m.y} r="10" fill="none" stroke={ACCENT} strokeWidth="2" />}
     </g>
