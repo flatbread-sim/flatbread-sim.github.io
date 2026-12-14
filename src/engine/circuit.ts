@@ -1,5 +1,6 @@
 import type { HoleId } from '../board/breadboard';
 import type { Props } from '../parts/types';
+import type { ChipDesign } from '../lab/model';
 
 /**
  * The circuit document: what is placed and wired. This is what gets saved,
@@ -36,6 +37,8 @@ export interface Circuit {
   boards: Board[];
   parts: PartInstance[];
   wires: Wire[];
+  /** Custom chips built in the gate lab, placeable as `custom:<id>` parts. */
+  chips?: ChipDesign[];
 }
 
 export const emptyCircuit = (): Circuit => ({ boards: [], parts: [], wires: [] });

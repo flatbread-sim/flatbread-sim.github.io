@@ -53,7 +53,7 @@ export interface PartDef {
   /** Short human name for the palette and inspector. */
   title: string;
   description: string;
-  category: 'power' | 'input' | 'output' | 'passive' | 'gate' | 'sequential' | 'bus' | 'arithmetic' | 'memory';
+  category: 'power' | 'input' | 'output' | 'passive' | 'gate' | 'sequential' | 'bus' | 'arithmetic' | 'memory' | 'custom';
   /** Physical package, used for placement and drawing. */
   package: { kind: 'dip'; pins: number } | { kind: 'free' };
   pins: PinDef[];
