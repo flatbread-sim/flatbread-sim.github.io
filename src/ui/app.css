@@ -234,3 +234,14 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fb-name { width: 100%; margin: 0 0 4px; padding: 2px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 17px; font-weight: 700; }
 .fb-name:hover { border-color: var(--line2); }
 .fb-name:focus { outline: none; border-color: var(--amber); background: var(--input); }
+
+/* Scrollbars that match the theme: dark in Night and Mint, light in Day. */
+:root { color-scheme: dark; --scroll: #2c3138; --scrollhover: #3a4048; }
+:root[data-theme='mint'] { --scroll: #33383c; --scrollhover: #434a4f; }
+:root[data-theme='day'] { color-scheme: light; --scroll: #cfc6b2; --scrollhover: #b8ae98; }
+* { scrollbar-color: var(--scroll) transparent; scrollbar-width: thin; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--scrollhover); }
+::-webkit-scrollbar-corner { background: transparent; }
