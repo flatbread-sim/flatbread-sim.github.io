@@ -29,8 +29,8 @@ export const boardOf = (id: string): Board => layout.get(id) ?? { id };
 export const isStrip = (b: Board) => b.kind === 'strip';
 export const boardSize = (b: Board): Pt => ({ x: BOARD_W, y: isStrip(b) ? STRIP_H : BOARD_H });
 
-/** Board-local point to bench point: turn about the board's centre, then shift. */
-export function toBench(b: Board, p: Pt): Pt {
+/** Board-local point to bench point before grid alignment: turn about the board's centre, then shift. */
+function rawBench(b: Board, p: Pt): Pt {
   const { x: w, y: h } = boardSize(b);
   const r = (((b.rot ?? 0) % 360) + 360) % 360;
   const dx = p.x - w / 2;
@@ -39,7 +39,30 @@ export function toBench(b: Board, p: Pt): Pt {
   return { x: rx + w / 2 + (b.x ?? 0), y: ry + h / 2 + (b.y ?? 0) };
 }
 
-export function toLocal(b: Board, p: Pt): Pt {
+/**
+ * Every board's holes sit on one bench-wide 14-unit lattice (x ≡ 12, y ≡ 0),
+ * whatever the board's kind or turn, so holes line up across boards and
+ * strips. This is the small nudge that puts a board's first hole on it.
+ */
+function gridNudge(b: Board): Pt {
+  const ref = rawBench(b, isStrip(b) ? { x: railX(1), y: STRIP_RAIL_Y['T+']! } : { x: colX(1), y: ROW_Y.j });
+  const near = (v: number, want: number) => {
+    const d = (((want - v) % PITCH) + PITCH) % PITCH;
+    return d > PITCH / 2 ? d - PITCH : d;
+  };
+  return { x: near(ref.x, 12), y: near(ref.y, 0) };
+}
+
+/** Board-local point to bench point. */
+export function toBench(b: Board, p: Pt): Pt {
+  const q = rawBench(b, p);
+  const n = gridNudge(b);
+  return { x: q.x + n.x, y: q.y + n.y };
+}
+
+export function toLocal(b: Board, p0: Pt): Pt {
+  const n = gridNudge(b);
+  const p = { x: p0.x - n.x, y: p0.y - n.y };
   const { x: w, y: h } = boardSize(b);
   const r = (((b.rot ?? 0) % 360) + 360) % 360;
   const dx = p.x - (b.x ?? 0) - w / 2;
@@ -51,7 +74,8 @@ export function toLocal(b: Board, p: Pt): Pt {
 /** The SVG transform that draws board-local content in place on the bench. */
 export function boardTransform(b: Board): string {
   const { x: w, y: h } = boardSize(b);
-  return `translate(${b.x ?? 0} ${b.y ?? 0}) rotate(${b.rot ?? 0} ${w / 2} ${h / 2})`;
+  const n = gridNudge(b);
+  return `translate(${(b.x ?? 0) + n.x} ${(b.y ?? 0) + n.y}) rotate(${b.rot ?? 0} ${w / 2} ${h / 2})`;
 }
 
 /** The bench rectangle a board covers. */

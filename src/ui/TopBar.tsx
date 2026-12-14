@@ -4,13 +4,11 @@ import { stepClock } from './Inspector';
 import { useStore, WIRE_COLORS, type WireStyle } from './store';
 
 export function Logo({ size = 28 }: { size?: number }) {
-  // The Slice emblem: a slice of bread with breadboard strips and holes.
+  // The emblem: a slice of bread with a lit LED on it (John's pick, E).
   return (
     <svg width={size} height={size} viewBox="10 8 100 104" aria-hidden>
-      <path d="M28 102 V54 C16 50 14 30 30 24 C40 14 54 16 60 22 C66 16 80 14 90 24 C106 30 104 50 92 54 V102 Q92 106 88 106 H32 Q28 106 28 102 Z" fill="#D9A45E" stroke="#211E1B" strokeWidth="5" strokeLinejoin="round" />
-      <path d="M35 98 V52 C25 48 24 34 35 30 C43 22 54 24 60 30 C66 24 77 22 85 30 C96 34 95 48 85 52 V98 Z" fill="#F6EEDC" />
-      <rect x="41" y="48" width="2" height="48" rx="1" fill="#A6D9BC" /><rect x="53" y="48" width="2" height="48" rx="1" fill="#A6D9BC" /><rect x="65" y="48" width="2" height="48" rx="1" fill="#A6D9BC" /><rect x="77" y="48" width="2" height="48" rx="1" fill="#A6D9BC" />
-      <circle cx="42" cy="50" r="2.6" fill="#3A332C" /><circle cx="54" cy="50" r="2.6" fill="#3A332C" /><circle cx="66" cy="50" r="2.6" fill="#FFB703" stroke="#211E1B" strokeWidth="0.8" /><circle cx="78" cy="50" r="2.6" fill="#3A332C" /><circle cx="42" cy="62" r="2.6" fill="#3A332C" /><circle cx="54" cy="62" r="2.6" fill="#3A332C" /><circle cx="66" cy="62" r="2.6" fill="#3A332C" /><circle cx="78" cy="62" r="2.6" fill="#3A332C" /><circle cx="42" cy="74" r="2.6" fill="#3A332C" /><circle cx="54" cy="74" r="2.6" fill="#3A332C" /><circle cx="66" cy="74" r="2.6" fill="#3A332C" /><circle cx="78" cy="74" r="2.6" fill="#3A332C" /><circle cx="42" cy="86" r="2.6" fill="#3A332C" /><circle cx="54" cy="86" r="2.6" fill="#3A332C" /><circle cx="66" cy="86" r="2.6" fill="#3A332C" /><circle cx="78" cy="86" r="2.6" fill="#3A332C" />
+      <path d="M28 102 V54 C16 50 14 30 30 24 C40 14 54 16 60 22 C66 16 80 14 90 24 C106 30 104 50 92 54 V102 Q92 106 88 106 H32 Q28 106 28 102 Z" fill="#D9A45E" stroke="#211E1B" strokeWidth="5" strokeLinejoin="round" /><path d="M35 98 V52 C25 48 24 34 35 30 C43 22 54 24 60 30 C66 24 77 22 85 30 C96 34 95 48 85 52 V98 Z" fill="#F6EEDC" />
+      <line x1="54" y1="72" x2="54" y2="94" stroke="#211E1B" strokeWidth="3" /><line x1="66" y1="72" x2="66" y2="90" stroke="#211E1B" strokeWidth="3" /><circle cx="60" cy="62" r="20" fill="#FF5A4A" opacity="0.25" /><path d="M48 74 V60 a12 12 0 0 1 24 0 V74 Z" fill="#FF5A4A" stroke="#211E1B" strokeWidth="3" strokeLinejoin="round" /><rect x="45" y="72" width="30" height="5" rx="1.5" fill="#FF5A4A" stroke="#211E1B" strokeWidth="2.5" /><circle cx="55" cy="58" r="3" fill="#fff" opacity="0.8" />
     </svg>
   );
 }
