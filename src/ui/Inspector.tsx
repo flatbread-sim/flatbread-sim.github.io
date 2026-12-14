@@ -1,6 +1,7 @@
 import type { HoleId } from '../board/breadboard';
 import type { Logic } from '../engine/logic';
 import type { Warning } from '../engine/simulator';
+import { dipHoles } from '../board/place';
 import { ChipInside } from './ChipInside';
 import { useFrame } from './frame';
 import { registry, sim, useStore, WIRE_COLORS } from './store';
@@ -12,6 +13,21 @@ export function Value({ v }: { v: Logic }) {
 }
 
 const pinNumberOf = (i: number) => i + 1;
+
+function Choice({ label, options, value, onPick }: { label: string; options: Array<[string, string]>; value: string; onPick: (v: string) => void }) {
+  return (
+    <div className="fb-row">
+      {label}
+      <div className="fb-seg" role="radiogroup" aria-label={label}>
+        {options.map(([v, text]) => (
+          <button key={v} role="radio" aria-checked={value === v} className={value === v ? 'on' : ''} onClick={() => value !== v && onPick(v)}>
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function Inspector() {
   useFrame((s) => s.n);
@@ -67,8 +83,8 @@ export function Inspector() {
       const supplied = def.pins.some((p) => p.dir === 'vcc');
       body = (
         <>
-          <h2 className={def.package.kind === 'dip' && def.category !== 'input' ? 'mono' : ''}>{def.package.kind === 'dip' && def.category !== 'input' ? def.type : def.title}</h2>
-          <p className="fb-dim">{def.package.kind === 'dip' && def.category !== 'input' ? `${def.title}. ${def.description}` : def.description}</p>
+          <h2 className={def.package.kind === 'dip' && def.category !== 'input' && def.category !== 'output' ? 'mono' : ''}>{def.package.kind === 'dip' && def.category !== 'input' && def.category !== 'output' ? def.type : def.title}</h2>
+          <p className="fb-dim">{def.package.kind === 'dip' && def.category !== 'input' && def.category !== 'output' ? `${def.title}. ${def.description}` : def.description}</p>
           {supplied && (
             <div className="fb-row">
               Power {sim.isPowered(part.id) ? <span className="fb-val v1">ON</span> : <span className="fb-val vX">NO POWER</span>}
@@ -94,6 +110,28 @@ export function Inspector() {
                 </button>
               </div>
             </>
+          )}
+          {(part.type === 'dip4' || part.type === 'dip8') && (
+            <Choice
+              label="Switches"
+              options={[['dip4', '4'], ['dip8', '8']]}
+              value={part.type}
+              onPick={(type) => {
+                const nd = registry.get(type)!;
+                const m = /^(.+)\.e(\d+)$/.exec(part.pins['1']);
+                if (!m || Number(m[2]) + (type === 'dip8' ? 7 : 3) > 63) return; // no room at the board's edge
+                st.edit((c) => ({ ...c, parts: c.parts.map((p) => (p.id === part.id ? { ...p, type, props: { on: [] }, pins: dipHoles(nd, m[1], Number(m[2])) } : p)) }));
+                st.select({ kind: 'part', id: part.id });
+              }}
+            />
+          )}
+          {part.type === '7seg' && (
+            <Choice
+              label="Common pin"
+              options={[['cathode', 'Cathode (to GND)'], ['anode', 'Anode (to +5 V)']]}
+              value={part.props?.common === 'anode' ? 'anode' : 'cathode'}
+              onPick={(common) => st.setProps(part.id, { common })}
+            />
           )}
           {def.package.kind === 'dip' && (
             <ChipInside partId={part.id} type={part.type} pinNumber={(pin) => def.pins.findIndex((p) => p.name === pin) + 1} />

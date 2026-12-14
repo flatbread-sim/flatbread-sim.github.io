@@ -5,6 +5,7 @@ import { useFrame } from '../frame';
 import { dipCandidate, moduleCandidate, movedCandidate, placeKind, twoLegCandidate, type Candidate } from '../placement';
 import { addPart, addWire, occupancy, registry, sim, updatePart, useStore } from '../store';
 import { BoardBase } from './BoardBase';
+import { Smoke } from './Smoke';
 import { stripKey } from '../../board/breadboard';
 import { boardHoles, holeXY, JACKS, nearestHole, partPos, type Pt } from './geometry';
 import { ACCENT, INK, viewFor } from './Parts';
@@ -416,6 +417,7 @@ export function BoardView() {
       )}
       {lit && anchor && pointer && !drag.current && <NetBadge at={pointer} value={sim.holeValue(anchor)} count={lit.holes.length} leg={hoverWire ? undefined : legs.get(anchor)} />}
       {tool.kind !== 'select' && pointer && <HoleCursor at={holeAt(pointer)} where={where} free={isFree} />}
+      <Smoke />
     </svg>
   );
 }

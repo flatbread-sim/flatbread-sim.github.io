@@ -87,6 +87,60 @@ export function DipSwitchView({ part, def, selected, onDown, onAct }: PartViewPr
   );
 }
 
+
+// -------------------------------------------------------------- displays
+
+/** Segment shapes for a digit drawn in a 30 × 50 box, slanted slightly like the real thing. */
+const SEG_PATHS: Record<string, string> = {
+  A: 'M7 3 h16 l-2 4 h-12 z',
+  B: 'M24 4 l2 3 -1.4 17 -3 2 -1.6 -3 1.3 -15 z',
+  C: 'M24.3 27 l1.7 3 -1.4 16 -3 2 -1.6 -3 1.3 -15 z',
+  D: 'M3 47 h16 l2 3 h-18 z',
+  E: 'M3.7 27 l1.7 3 -1.3 15 -3 3 -1.1 -3 1.4 -16 z',
+  F: 'M5.7 4 l1.7 3 -1.3 15 -3 3 -1.1 -3 1.4 -16 z',
+  G: 'M6 24.5 h15 l2 1.5 -2 1.5 h-15 l-2 -1.5 z',
+};
+
+export function SevenSegView({ part, def, selected, state, onDown }: PartViewProps) {
+  const p1 = xy(part.pins[def.pins[0].name]);
+  const x0 = p1.x - 10;
+  const w = 4 * 14 + 20;
+  const lit = (state.lit as boolean[] | undefined) ?? [];
+  const on = (s: string) => lit[['A', 'B', 'C', 'D', 'E', 'F', 'G', 'DP'].indexOf(s)];
+  return (
+    <g className="fb-part" onPointerDown={(e) => onDown(e, part)}>
+      <rect x={x0 + 3} y="137" width={w - 6} height="10" fill="url(#fbLegs)" />
+      <rect x={x0 + 3} y="175" width={w - 6} height="10" fill="url(#fbLegs)" />
+      <rect x={x0} y="122" width={w} height="78" rx="4" fill="#26282D" stroke={INK} strokeWidth="1.6" />
+      <g transform={`translate(${x0 + 20} 135) skewX(-6)`}>
+        {Object.entries(SEG_PATHS).map(([k, d]) => (
+          <path key={k} d={d} fill={on(k) ? '#FF4A3A' : '#3A2E2E'} style={on(k) ? { filter: 'drop-shadow(0 0 2px #FF4A3A)' } : undefined} />
+        ))}
+        <circle cx="29" cy="48" r="2.2" fill={on('DP') ? '#FF4A3A' : '#3A2E2E'} />
+      </g>
+      {selected && <rect x={x0 - 5} y="117" width={w + 10} height="88" rx="7" fill="none" stroke={ACCENT} strokeWidth="2.2" />}
+    </g>
+  );
+}
+
+export function LedBarView({ part, selected, state, onDown }: PartViewProps) {
+  const p1 = xy(part.pins.A1);
+  const x0 = p1.x - 10;
+  const w = 9 * 14 + 20;
+  const lit = (state.lit as boolean[] | undefined) ?? [];
+  return (
+    <g className="fb-part" onPointerDown={(e) => onDown(e, part)}>
+      <rect x={x0 + 3} y="137" width={w - 6} height="10" fill="url(#fbLegs)" />
+      <rect x={x0 + 3} y="175" width={w - 6} height="10" fill="url(#fbLegs)" />
+      <rect x={x0} y="140" width={w} height="42" rx="3" fill="#26282D" stroke={INK} strokeWidth="1.6" />
+      {Array.from({ length: 10 }, (_, i) => (
+        <rect key={i} x={p1.x + i * 14 - 3.5} y="146" width="7" height="30" rx="1" fill={lit[i] ? '#FF4A3A' : '#3A2E2E'} style={lit[i] ? { filter: 'drop-shadow(0 0 2px #FF4A3A)' } : undefined} />
+      ))}
+      {selected && <rect x={x0 - 5} y="135" width={w + 10} height="52" rx="7" fill="none" stroke={ACCENT} strokeWidth="2.2" />}
+    </g>
+  );
+}
+
 // -------------------------------------------------------- two-leg parts
 
 const LED_TINT: Record<string, [on: string, off: string]> = {
@@ -284,6 +338,8 @@ export const PART_VIEWS: Record<string, (p: PartViewProps) => React.JSX.Element>
   resistor: ResistorView,
   dip4: DipSwitchView,
   dip8: DipSwitchView,
+  '7seg': SevenSegView,
+  ledbar: LedBarView,
 };
 
 export const viewFor = (def: PartDef) => PART_VIEWS[def.type] ?? (def.package.kind === 'dip' ? ChipView : null);

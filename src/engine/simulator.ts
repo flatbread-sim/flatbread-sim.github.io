@@ -27,7 +27,7 @@ export interface SimOptions {
 export type Warning =
   | { kind: 'floating'; partId: string; pin: string }
   /** Outputs fighting on one net. `short` means one of them is the power supply. */
-  | { kind: 'conflict'; net: number; holes: HoleId[]; short: boolean }
+  | { kind: 'conflict'; net: number; holes: HoleId[]; short: boolean; parts: string[] }
   | { kind: 'unpowered'; partId: string }
   | { kind: 'oscillation'; atNs: number };
 
@@ -420,7 +420,9 @@ export class Simulator {
       }
     });
     this.nets.forEach((net, n) => {
-      if (net.conflict) out.push({ kind: 'conflict', net: n, holes: [...net.holes], short: net.short });
+      if (!net.conflict) return;
+      const parts = [...new Set([...net.drivers.keys()].map((k) => this.parts[Number(k.split(':')[0])].inst.id))];
+      out.push({ kind: 'conflict', net: n, holes: [...net.holes], short: net.short, parts });
     });
     if (this.oscillating) out.push({ kind: 'oscillation', atNs: this.now });
     return out;

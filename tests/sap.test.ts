@@ -228,3 +228,22 @@ describe('28C16 EEPROM', () => {
     expect(c.num(IO)).toBe(0xab);
   });
 });
+
+describe('displays', () => {
+  it('7-segment: common cathode lights segments driven high', () => {
+    const c = rig('7seg', { A: true, B: false, G: true, DP: false, COM: false }, {});
+    expect(c.sim.partState('u1').lit).toEqual([true, false, false, false, false, false, true, false]);
+  });
+
+  it('7-segment: common anode lights segments pulled low', () => {
+    const c = rig('7seg', { A: false, B: true, COM: true }, { common: 'anode' });
+    const lit = c.sim.partState('u1').lit as boolean[];
+    expect([lit[0], lit[1]]).toEqual([true, false]);
+  });
+
+  it('LED bar: each segment lights from its anode to the opposite cathode', () => {
+    const c = rig('ledbar', { A1: true, K1: false, A2: true, K2: true, A10: true, K10: false });
+    const lit = c.sim.partState('u1').lit as boolean[];
+    expect([lit[0], lit[1], lit[9], lit[5]]).toEqual([true, false, true, false]);
+  });
+});

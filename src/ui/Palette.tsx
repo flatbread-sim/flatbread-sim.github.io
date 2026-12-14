@@ -4,8 +4,8 @@ import { registry, useStore } from './store';
 
 const SECTIONS: Array<{ title: string; types: string[] }> = [
   { title: 'Power', types: ['charger'] },
-  { title: 'Inputs', types: ['clock', 'toggle', 'button', 'dip4', 'dip8'] },
-  { title: 'Outputs', types: ['led'] },
+  { title: 'Inputs', types: ['clock', 'toggle', 'button', 'dip4'] },
+  { title: 'Outputs', types: ['led', '7seg', 'ledbar'] },
   { title: 'Passive', types: ['resistor'] },
   { title: 'Gates', types: ['74LS00', '74LS02', '74LS04', '74LS08', '74LS32', '74LS86'] },
   { title: 'Decoders & muxes', types: ['74LS138', '74LS157'] },
@@ -53,8 +53,8 @@ export function Palette({ onPicked }: { onPicked?: () => void }) {
                 >
                   <PartIcon def={d} />
                   <span className="fb-pal-text">
-                    <b className={d.package.kind === 'dip' && d.category !== 'input' ? 'mono' : ''}>{d.package.kind === 'dip' && d.category !== 'input' ? d.type : d.title}</b>
-                    <small>{d.package.kind === 'dip' && d.category !== 'input' ? d.title : d.description}</small>
+                    <b className={d.package.kind === 'dip' && d.category !== 'input' && d.category !== 'output' ? 'mono' : ''}>{d.package.kind === 'dip' && d.category !== 'input' && d.category !== 'output' ? d.type : d.title}</b>
+                    <small>{d.package.kind === 'dip' && d.category !== 'input' && d.category !== 'output' ? d.title : d.description}</small>
                   </span>
                 </button>
               );

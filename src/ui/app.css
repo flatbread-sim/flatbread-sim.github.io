@@ -183,3 +183,12 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fb-ee-byte.at { outline: 1px solid var(--amber); }
 .fb-ee-byte.edit { outline: 1px solid var(--amber); background: #111; }
 .fb-ee-paste textarea { width: 100%; box-sizing: border-box; background: #111; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px; font-size: 11px; }
+.fb-puff { fill: #77726B; stroke: #F4F1EA; stroke-opacity: .35; opacity: 0; transform-box: fill-box; transform-origin: center; animation: fb-puff 1.9s ease-out forwards; }
+.fb-spark { fill: #FFB703; opacity: 0; animation: fb-spark 0.35s ease-out; }
+@keyframes fb-puff {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  15% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(6px, -70px) scale(2.6); }
+}
+@keyframes fb-spark { 0% { opacity: 1; r: 2; } 100% { opacity: 0; r: 9; } }
+@media (prefers-reduced-motion: reduce) { .fb-puff { animation-duration: 0.01s; } }

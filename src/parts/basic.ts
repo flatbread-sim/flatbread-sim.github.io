@@ -134,8 +134,8 @@ export function dipSwitch(positions: 4 | 8): PartDef {
   for (let i = 1; i <= 2 * n; i++) pins.push({ name: String(i), dir: 'passive' });
   return {
     type: `dip${n}`,
-    title: `DIP switch (${n})`,
-    description: `${n} switches in a DIP package. ON joins the pins on either side.`,
+    title: 'DIP switch',
+    description: '4 or 8 switches in a DIP package. ON joins the pins on either side.',
     category: 'input',
     package: { kind: 'dip', pins: 2 * n },
     pins,
