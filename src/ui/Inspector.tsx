@@ -3,6 +3,8 @@ import type { Logic } from '../engine/logic';
 import type { Warning } from '../engine/simulator';
 import { dipHoles } from '../board/place';
 import { ChipInside } from './ChipInside';
+import { hasLsDesign } from '../lab/lsDesigns';
+import { useLab } from './lab/labStore';
 import { removeBoard } from './board/BoardView';
 import { useFrame } from './frame';
 import { benchWarnings, registry, sim, useStore, WIRE_COLORS } from './store';
@@ -222,6 +224,19 @@ export function Inspector() {
             </div>
           ) : (
             <div className="fb-actions">
+              {hasLsDesign(part.type) && (
+                <button
+                  title="Swap this chip for an editable copy built from its gates, then open it in the gate lab"
+                  onClick={() => {
+                    const d = st.copyChip(part.id);
+                    if (!d) return;
+                    useLab.getState().open(d, true);
+                    st.setMode('lab');
+                  }}
+                >
+                  Make a custom copy
+                </button>
+              )}
               <button className="danger" onClick={() => del(part.id)}>
                 Remove
               </button>

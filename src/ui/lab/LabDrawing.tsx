@@ -2,7 +2,7 @@ import type { PointerEvent as RPointerEvent } from 'react';
 import type { Logic } from '../../engine/logic';
 import { chipLabel, type ChipDesign, type LabEl, type LabWire } from '../../lab/model';
 import { registry } from '../store';
-import { BLOCK_HEAD, BLOCK_W, elBox, elPorts, endpointXY, gateHeight, gateInputs, wireRoute } from './geometry';
+import { BLOCK_HEAD, BLOCK_W, elBox, elPorts, gateHeight, gateInputs, routeWires } from './geometry';
 
 export const VALUE_STROKE: Record<Logic, string> = { '1': 'var(--hi)', '0': 'var(--lo)', Z: 'var(--fl)', X: 'var(--danger)' };
 
@@ -114,19 +114,23 @@ function BlockSymbol({ el }: { el: Extract<LabEl, { kind: 'block' }> }) {
 export function LabDrawing({ design, valueOf, sel, wireFrom, onElDown, onPortDown, onWireDown }: DrawingProps) {
   const els = new Map(design.elements.map((e) => [e.id, e]));
   const interactive = !!onElDown;
+  const routes = routeWires(design.wires, els, registry);
   return (
     <g>
       {design.wires.map((w) => {
-        const a = endpointXY(els, w.a, registry);
-        const b = endpointXY(els, w.b, registry);
-        if (!a || !b) return null;
-        const d = wireRoute(a, b);
+        const r = routes.get(w.id);
+        if (!r) return null;
+        const d = r.d;
+        const v = valueOf(w.a);
         const on = sel?.kind === 'wire' && sel.id === w.id;
         return (
           <g key={w.id} className={interactive ? 'fb-lab-wire' : undefined} onPointerDown={onWireDown && ((e) => onWireDown(e, w))}>
             {interactive && <path d={d} fill="none" stroke="transparent" strokeWidth="12" />}
             {on && <path d={d} fill="none" stroke="var(--accent)" strokeWidth="6" opacity="0.45" strokeLinejoin="round" />}
-            <path d={d} fill="none" stroke={VALUE_STROKE[valueOf(w.a)]} strokeWidth="2.2" strokeLinejoin="round" />
+            <path d={d} fill="none" stroke={VALUE_STROKE[v]} strokeWidth="2.2" strokeLinejoin="round" />
+            {r.dots.map((p) => (
+              <circle key={`${p.x},${p.y}`} cx={p.x} cy={p.y} r="3" fill={VALUE_STROKE[v]} />
+            ))}
           </g>
         );
       })}

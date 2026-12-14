@@ -3,6 +3,8 @@ import { EepromEditor } from './EepromEditor';
 import { sim } from './store';
 import { ChipPeek } from './lab/ChipPeek';
 import { isCustom } from '../lab/model';
+import { hasLsDesign } from '../lab/lsDesigns';
+import { LsPeek } from './lab/LsPeek';
 
 /**
  * "Inside the chip": a live peek at what a selected chip is doing. Gate
@@ -25,7 +27,16 @@ const GATES: Record<string, Array<[string[], string, GateKind]>> = {
 const COLOR: Record<Logic, string> = { '1': 'var(--hi)', '0': '#6B727C', Z: 'var(--fl)', X: 'var(--danger)' };
 const INK = '#E6E8EB';
 
-export function ChipInside({ partId, type, pinNumber }: { partId: string; type: string; pinNumber: (pin: string) => number }) {
+export function ChipInside(props: { partId: string; type: string; pinNumber: (pin: string) => number }) {
+  return (
+    <>
+      <Summary {...props} />
+      {hasLsDesign(props.type) && <LsPeek partId={props.partId} type={props.type} />}
+    </>
+  );
+}
+
+function Summary({ partId, type, pinNumber }: { partId: string; type: string; pinNumber: (pin: string) => number }) {
   const v = (pin: string) => sim.pinValue(partId, pin);
   if (isCustom(type)) return <ChipPeek partId={partId} />;
   const gates = GATES[type];

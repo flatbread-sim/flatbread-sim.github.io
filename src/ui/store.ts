@@ -6,6 +6,7 @@ import { createRegistry } from '../parts/registry';
 import { dipHoles } from '../board/place';
 import { customType, shellDef, isCustom, customId, uses, type ChipDesign } from '../lab/model';
 import { expandCircuit } from '../lab/expand';
+import { lsDesign } from '../lab/lsDesigns';
 import type { Warning } from '../engine/simulator';
 import { traces } from './frame';
 import { starterCircuit } from './starter';
@@ -112,6 +113,8 @@ interface Store extends Prefs {
   setMode(mode: Mode): void;
   /** Save a custom chip design (new or edited). Chips already on the bench take its new pinout. */
   saveChip(d: ChipDesign): void;
+  /** Turn a 74LS chip on the board into an editable custom copy, in place. Returns the new design. */
+  copyChip(partId: string): ChipDesign | null;
   /** Delete a custom chip that nothing uses. Returns false if it is in use. */
   deleteChip(id: string): boolean;
   circuit: Circuit;
@@ -180,6 +183,23 @@ export const useStore = create<Store>((set, get) => ({
         }),
       };
     });
+  },
+  copyChip(partId) {
+    const part = get().circuit.parts.find((p) => p.id === partId);
+    const src = part && lsDesign(registry.get(part.type));
+    if (!part || !src) return null;
+    const names = new Set((get().circuit.chips ?? []).map((c) => c.name));
+    let name = `${part.type} copy`;
+    for (let n = 2; names.has(name); n++) name = `${part.type} copy ${n}`;
+    const d: ChipDesign = { id: newId('c'), name, elements: structuredClone(src.elements), wires: structuredClone(src.wires), order: [...(src.order ?? [])] };
+    registry.set(customType(d.id), shellDef(d));
+    get().edit((c) => ({
+      ...c,
+      chips: [...(c.chips ?? []), d],
+      // Same pinout as the original, so the copy sits in the very same holes.
+      parts: c.parts.map((p) => (p.id === partId ? { ...p, type: customType(d.id) } : p)),
+    }));
+    return d;
   },
   deleteChip(id) {
     const c = get().circuit;

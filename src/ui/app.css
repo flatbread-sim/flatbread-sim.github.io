@@ -289,3 +289,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 @media (max-width: 1520px) { .fb-top .fb-group > .fb-label { display: none; } .fb-top { column-gap: 12px; } }
 @media (max-width: 1440px) { .fb-app:not(.phone) .fb-brand span { display: none; } }
 @media (max-width: 1180px) { .fb-app:not(.phone) .fb-top .fb-seg button { padding: 0 7px; } .fb-app:not(.phone) .fb-top { column-gap: 8px; padding-inline: 10px; } }
+.fb-gatepeek { border-top: 1px solid var(--line); padding-top: 8px; }
+.fb-gatepeek summary { cursor: pointer; font-size: 11px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; color: var(--dim); }
+.fb-gatepeek[open] summary { margin-bottom: 8px; }
+.fb-gatepeek p { margin: 0 0 8px; font-size: 12px; }
+.fb-gatepeek svg { width: 100%; border-radius: 8px; background: var(--bench); border: 1px solid var(--line); }

@@ -72,14 +72,14 @@ export function endpointXY(els: Map<string, LabEl>, ep: string, registry: Map<st
 }
 
 /** An orthogonal route between two ports, leaving each one outward. */
-export function wireRoute(a: Port, b: Port): string {
+export function wireRoute(a: Port, b: Port, lane?: number): string {
   // Run from the output-ish (right side) end when there is one.
   const [p, q] = a.side === 'l' && b.side === 'r' ? [b, a] : [a, b];
   const out = p.side === 'r' ? 1 : -1;
   const inn = q.side === 'l' ? -1 : 1;
   if (out === 1 && inn === -1 && q.x > p.x + 10) {
-    const mx = snap((p.x + q.x) / 2);
-    return `M${p.x} ${p.y}H${mx}V${q.y}H${q.x}`;
+    const mx = lane === undefined ? snap((p.x + q.x) / 2) : Math.min(q.x - 10, p.x + 10 + lane * 10);
+    return p.y === q.y ? `M${p.x} ${p.y}H${q.x}` : `M${p.x} ${p.y}H${mx}V${q.y}H${q.x}`;
   }
   // Going backwards: step out, around and in.
   const x1 = p.x + out * 10;
@@ -95,4 +95,59 @@ export function bounds(boxes: Box[]): Box {
   const x1 = Math.max(...boxes.map((b) => b.x + b.w));
   const y1 = Math.max(...boxes.map((b) => b.y + b.h));
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+export interface Route {
+  d: string;
+  /** Junction dots where one net branches. */
+  dots: Array<{ x: number; y: number }>;
+}
+
+/**
+ * Route every wire. Wires from the same output share one vertical trunk; each
+ * output in a column gets its own lane, so different nets never run on top
+ * of each other and look joined.
+ */
+export function routeWires(wires: Array<{ id: string; a: string; b: string }>, els: Map<string, LabEl>, registry: Map<string, PartDef>): Map<string, Route> {
+  const ends = wires.map((w) => {
+    const a = endpointXY(els, w.a, registry);
+    const b = endpointXY(els, w.b, registry);
+    if (!a || !b) return null;
+    const [p, q, src] = a.side === 'l' && b.side === 'r' ? [b, a, w.b] : [a, b, w.a];
+    return { w, p, q, src };
+  });
+  // Lanes: sources in the same column, top to bottom, that drive a wire going right.
+  const bySrc = new Map<string, { p: Port; qs: Port[] }>();
+  for (const e of ends) {
+    if (!e || e.p.side !== 'r' || e.q.side !== 'l' || e.q.x <= e.p.x + 10) continue;
+    const g = bySrc.get(e.src) ?? { p: e.p, qs: [] };
+    g.qs.push(e.q);
+    bySrc.set(e.src, g);
+  }
+  const lane = new Map<string, number>();
+  const cols = new Map<number, string[]>();
+  for (const [src, g] of bySrc) cols.set(g.p.x, [...(cols.get(g.p.x) ?? []), src]);
+  for (const srcs of cols.values()) {
+    // Straight-across-only sources need no lane.
+    const need = srcs.filter((s) => bySrc.get(s)!.qs.some((q) => q.y !== bySrc.get(s)!.p.y));
+    need.sort((a, b) => bySrc.get(a)!.p.y - bySrc.get(b)!.p.y).forEach((s, i) => lane.set(s, i));
+  }
+  const out = new Map<string, Route>();
+  for (const e of ends) {
+    if (!e) continue;
+    const l = lane.get(e.src);
+    const d = wireRoute(e.p, e.q, l);
+    const dots: Route['dots'] = [];
+    const g = bySrc.get(e.src);
+    if (g && l !== undefined && g.qs.length > 1 && e.q.y !== e.p.y) {
+      const mx = Math.min(e.q.x - 10, e.p.x + 10 + l * 10);
+      const ys = [g.p.y, ...g.qs.map((q) => q.y)];
+      const lo = Math.min(...ys);
+      const hi = Math.max(...ys);
+      if (e.q.y > lo && e.q.y < hi) dots.push({ x: mx, y: e.q.y });
+      if (g.p.y > lo && g.p.y < hi) dots.push({ x: mx, y: g.p.y });
+    }
+    out.set(e.w.id, { d, dots });
+  }
+  return out;
 }
