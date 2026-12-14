@@ -26,6 +26,19 @@ const lxy = (h: string) => localHoleXY(h) ?? { x: 0, y: 0 };
 
 // ---------------------------------------------------------------- DIP chips
 
+/** One metal leg per pin, each sitting in its own hole: rows f (top) and e (bottom). */
+function DipLegs({ part }: { part: PartInstance }) {
+  return (
+    <g>
+      {Object.values(part.pins).map((h) => {
+        const p = lxy(h);
+        const top = p.y < 160;
+        return <rect key={h} x={p.x - 2.5} y={top ? 135 : 177} width="5" height="10" rx="1.2" fill="#CDD1D7" stroke={INK} strokeWidth="0.9" />;
+      })}
+    </g>
+  );
+}
+
 export function ChipView({ part, def, selected, value, onDown }: PartViewProps) {
   const n = def.package.kind === 'dip' ? def.package.pins : 0;
   const half = n / 2;
@@ -35,8 +48,7 @@ export function ChipView({ part, def, selected, value, onDown }: PartViewProps) 
   const w = pn.x - p1.x + 20;
   return (
     <g className="fb-part" onPointerDown={(e) => onDown(e, part)}>
-      <rect x={x0 + 3} y="137" width={w - 6} height="10" fill="url(#fbLegs)" />
-      <rect x={x0 + 3} y="175" width={w - 6} height="10" fill="url(#fbLegs)" />
+      <DipLegs part={part} />
       <rect x={x0} y="144" width={w} height="34" rx="4" fill="#2A2C31" stroke={INK} strokeWidth="1.6" />
       <path d={`M${x0 + 0.8} 155.5a5.5 5.5 0 0 1 0 11z`} fill="#4A4D55" />
       <circle cx={x0 + 7} cy="172" r="1.6" fill="#4A4D55" />
@@ -47,7 +59,7 @@ export function ChipView({ part, def, selected, value, onDown }: PartViewProps) 
         def.pins.map((pin, i) => {
           const h = lxy(part.pins[pin.name]);
           const top = i >= half;
-          return <rect key={pin.name} x={h.x - 2.5} y={top ? 137.5 : 175.5} width="5" height="9" rx="1" fill={VALUE_FILL[value(pin.name)]} stroke={INK} strokeWidth="0.9" />;
+          return <rect key={pin.name} x={h.x - 2.5} y={top ? 135 : 177} width="5" height="10" rx="1.2" fill={VALUE_FILL[value(pin.name)]} stroke={INK} strokeWidth="0.9" />;
         })}
       {selected && <rect x={x0 - 5} y="139" width={w + 10} height="44" rx="7" fill="none" stroke={ACCENT} strokeWidth="2.2" />}
     </g>
@@ -64,8 +76,7 @@ export function DipSwitchView({ part, def, selected, onDown, onAct }: PartViewPr
   const on = (part.props?.on as boolean[] | undefined) ?? [];
   return (
     <g className="fb-part" onPointerDown={(e) => onDown(e, part)}>
-      <rect x={x0 + 3} y="137" width={w - 6} height="10" fill="url(#fbLegs)" />
-      <rect x={x0 + 3} y="175" width={w - 6} height="10" fill="url(#fbLegs)" />
+      <DipLegs part={part} />
       <rect x={x0} y="144" width={w} height="34" rx="4" fill="#E0533F" stroke={INK} strokeWidth="1.6" />
       <text x={x0 + 4} y="151" fontSize="5" fontWeight="700" fill="#FFF3E6">ON</text>
       {Array.from({ length: n }, (_, i) => {
@@ -111,8 +122,7 @@ export function SevenSegView({ part, def, selected, state, onDown }: PartViewPro
   const on = (s: string) => lit[['A', 'B', 'C', 'D', 'E', 'F', 'G', 'DP'].indexOf(s)];
   return (
     <g className="fb-part" onPointerDown={(e) => onDown(e, part)}>
-      <rect x={x0 + 3} y="137" width={w - 6} height="10" fill="url(#fbLegs)" />
-      <rect x={x0 + 3} y="175" width={w - 6} height="10" fill="url(#fbLegs)" />
+      <DipLegs part={part} />
       <rect x={x0} y="122" width={w} height="78" rx="4" fill="#26282D" stroke={INK} strokeWidth="1.6" />
       <g transform={`translate(${x0 + 20} 135) skewX(-6)`}>
         {Object.entries(SEG_PATHS).map(([k, d]) => (
@@ -132,8 +142,7 @@ export function LedBarView({ part, selected, state, onDown }: PartViewProps) {
   const lit = (state.lit as boolean[] | undefined) ?? [];
   return (
     <g className="fb-part" onPointerDown={(e) => onDown(e, part)}>
-      <rect x={x0 + 3} y="137" width={w - 6} height="10" fill="url(#fbLegs)" />
-      <rect x={x0 + 3} y="175" width={w - 6} height="10" fill="url(#fbLegs)" />
+      <DipLegs part={part} />
       <rect x={x0} y="140" width={w} height="42" rx="3" fill="#26282D" stroke={INK} strokeWidth="1.6" />
       {Array.from({ length: 10 }, (_, i) => (
         <rect key={i} x={p1.x + i * 14 - 3.5} y="146" width="7" height="30" rx="1" fill={lit[i] ? '#FF4A3A' : '#3A2E2E'} style={lit[i] ? { filter: 'drop-shadow(0 0 2px #FF4A3A)' } : undefined} />
