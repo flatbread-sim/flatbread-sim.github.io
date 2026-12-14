@@ -37,6 +37,8 @@ export interface Circuit {
   boards: Board[];
   parts: PartInstance[];
   wires: Wire[];
+  /** A name and notes shown on the bench panel, set by the examples. Paragraphs split on blank lines. */
+  info?: { title: string; description: string };
   /** Custom chips built in the gate lab, placeable as `custom:<id>` parts. */
   chips?: ChipDesign[];
 }

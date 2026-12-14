@@ -58,5 +58,14 @@ export function starterCircuit(): Circuit {
 
   w(railHole(b, 'T+', 50), railHole(b, 'B+', 50), 'red');
   w(railHole(b, 'T-', 49), railHole(b, 'B-', 49), 'black');
-  return { boards: [{ id: b, name: 'Main board' }], parts, wires };
+  return {
+    boards: [{ id: b, name: 'Main board' }],
+    parts,
+    wires,
+    info: {
+      title: '4-bit counter',
+      description:
+        "A 74LS161 counts the clock module's pulses and shows the count in binary on four LEDs, most significant on the left. It rolls over from 15 to 0.\n\nChange the speed in the top bar, or pause the clock and step it one pulse at a time. Hover a wire or hole to see everything joined to it.",
+    },
+  };
 }

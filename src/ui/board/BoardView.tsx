@@ -33,7 +33,7 @@ function fitBoards(boards: Board[]): typeof HOME {
 }
 
 type Drag =
-  | { kind: 'maybe'; start: Pt; client: Pt; part: PartInstance | null; end: WireEnd | null }
+  | { kind: 'maybe'; start: Pt; client: Pt; part: PartInstance | null; end: WireEnd | null; wire: string | null }
   | { kind: 'wireEnd'; end: WireEnd }
   | { kind: 'pan'; client: Pt; view: typeof HOME }
   | { kind: 'move'; start: Pt; orig: PartInstance; cand: Candidate | null }
@@ -56,6 +56,7 @@ export function BoardView() {
   const drag = useRef<Drag | null>(null);
   const downPart = useRef<PartInstance | null>(null);
   const downEnd = useRef<WireEnd | null>(null);
+  const downWire = useRef<string | null>(null);
   const downBoard = useRef<Board | null>(null);
   const [boardDrag, setBoardDrag] = useState<Board | null>(null);
   const [dragEnd, setDragEnd] = useState<WireEnd | null>(null);
@@ -211,9 +212,10 @@ export function BoardView() {
       downBoard.current = null;
       return;
     }
-    drag.current = { kind: 'maybe', start: pt, client: { x: e.clientX, y: e.clientY }, part: downPart.current, end: downEnd.current };
+    drag.current = { kind: 'maybe', start: pt, client: { x: e.clientX, y: e.clientY }, part: downPart.current, end: downEnd.current, wire: downWire.current };
     downPart.current = null;
     downEnd.current = null;
+    downWire.current = null;
   };
 
   const onMove = (e: RPointerEvent<SVGSVGElement>) => {
@@ -231,14 +233,15 @@ export function BoardView() {
     if (!d) return;
     if (d.kind === 'maybe') {
       if (Math.hypot(e.clientX - d.client.x, e.clientY - d.client.y) < 5) return;
-      if (d.end && tool.kind === 'select') {
-        useStore.getState().select({ kind: 'wire', id: d.end.wire });
+      // Only what is already selected can be dragged; anything else pans the bench,
+      // so a drag that starts on a part or wire never moves it by accident.
+      const sel = useStore.getState().selected;
+      if (d.end && tool.kind === 'select' && sel?.kind === 'wire' && sel.id === d.end.wire) {
         drag.current = { kind: 'wireEnd', end: d.end };
         setDragEnd(d.end);
         return;
       }
-      if (d.part && tool.kind === 'select') {
-        useStore.getState().select({ kind: 'part', id: d.part.id });
+      if (d.part && tool.kind === 'select' && sel?.kind === 'part' && sel.id === d.part.id) {
         drag.current = { kind: 'move', start: d.start, orig: d.part, cand: null };
       } else drag.current = { kind: 'pan', client: d.client, view };
     }
@@ -284,7 +287,11 @@ export function BoardView() {
       }
       return;
     }
-    if (d.kind === 'maybe') tap(d.start, d.end ? null : d.part);
+    if (d.kind === 'maybe') {
+      const wire = d.end?.wire ?? d.wire;
+      if (wire && tool.kind === 'select') useStore.getState().select({ kind: 'wire', id: wire });
+      else tap(d.start, d.part);
+    }
     else if (d.kind === 'move' && d.cand?.ok) {
       const part = d.cand.part;
       const follow = useStore.getState().wiresFollow;
@@ -464,7 +471,8 @@ export function BoardView() {
               onPointerDown={(e) => {
                 if (tool.kind !== 'select') return;
                 e.stopPropagation();
-                useStore.getState().select({ kind: 'wire', id: w.id });
+                downWire.current = w.id;
+                onDown(e as unknown as RPointerEvent<SVGSVGElement>);
               }}
             >
               <path d={d} fill="none" stroke="transparent" strokeWidth="14" />

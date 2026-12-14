@@ -260,13 +260,18 @@ function Empty() {
   const circuit = useStore((s) => s.circuit);
   return (
     <>
-      <h2>Bench</h2>
+      <h2>{circuit.info?.title ?? 'Bench'}</h2>
+      {circuit.info?.description.split('\n\n').map((para, i) => (
+        <p key={i} className="fb-info">
+          {para}
+        </p>
+      ))}
       <p className="fb-dim">
         {tool.kind === 'wire'
           ? 'Tap a hole, then another, to run a jumper. Tap the first hole again to cancel.'
           : tool.kind === 'place'
             ? 'Tap the board to place the part. Press Esc or pick Select when you are done.'
-            : 'Tap a part or wire to inspect it. Drag a part to move it. Drag the bench to pan; pinch or scroll to zoom.'}
+            : 'Tap a part or wire to select it, then drag it to move it. Dragging anything not selected pans the bench; pinch or scroll to zoom.'}
       </p>
       <div className="fb-row">
         Parts <b className="mono">{circuit.parts.length}</b>

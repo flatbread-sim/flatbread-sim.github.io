@@ -43,6 +43,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { opacity: 0.4; cursor: default; }
 .mono, .fb-mono { font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; }
 .fb-dim, .dim { color: var(--dim); }
+.fb-info { color: var(--text); font-size: 13px; line-height: 1.5; margin: 0 0 10px; }
 
 .fb-app { height: 100%; display: flex; flex-direction: column; }
 .fb-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 9px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }

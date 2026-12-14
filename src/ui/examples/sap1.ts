@@ -98,6 +98,16 @@ export const SAP1_PROGRAMS: Record<string, { title: string; bytes: number[] }> =
   },
 };
 
+const SAP1_INFO = {
+  title: 'SAP-1 computer',
+  description: [
+    'The classic 8-bit breadboard computer, built only from 74LS chips, two EEPROMs of microcode and jumper wires. It is running a program that counts up by 3 past 255 (the carry flag), then back down to 0 (the zero flag), forever.',
+    'Left column, top to bottom: clock and programming switches, memory address register and 16 bytes of RAM, RAM output and instruction register, control logic. Right column: program counter and A register, ALU with zero detect, B register with flags and the display, output register with its digit decoders.',
+    'Each instruction takes five clock steps: two to fetch, up to three to execute. Watch them on the T0–T2 traces below.',
+    'Instructions (high nibble): 1 LDA, 2 ADD, 3 SUB, 4 STA, 5 LDI, 6 JMP, 7 JC, 8 JZ, E OUT, F HLT. To key in your own program, turn on PROG, set an address and a byte on the DIP switches and press WRITE.',
+  ].join('\n\n'),
+};
+
 // -------------------------------------------------------------------- builder
 
 const defs = new Map(allParts.map((d) => [d.type, d]));
@@ -255,7 +265,7 @@ class Kit {
         this.raw(this.tap(ends[i - 1]), this.tap(ends[i]), net.color);
       }
     }
-    return { boards: this.boards, parts: this.parts, wires: this.wires };
+    return { boards: this.boards, parts: this.parts, wires: this.wires, info: SAP1_INFO };
   }
 }
 
