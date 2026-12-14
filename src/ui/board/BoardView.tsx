@@ -9,7 +9,7 @@ import { Smoke } from './Smoke';
 import { stripKey } from '../../board/breadboard';
 import { boardAt, boardBounds, boardHoles, boardOf, boardTransform, holeXY, isStrip, JACKS, localHoleXY, nearestHole, nearestHoleAnywhere, toBench, partPos, PITCH, setLayout, type Pt } from './geometry';
 import { ACCENT, INK, viewFor } from './Parts';
-import { seedOf, WIRE_PAINT, wirePath } from './wirePath';
+import { seedOf, WIRE_PAINT, wirePath, type Rect } from './wirePath';
 
 
 /** One end of a placed wire, picked up to move it to another hole. */
@@ -387,6 +387,7 @@ export function BoardView() {
 
   const moving = moveCand?.part.id;
   const boardParts = circuit.parts.filter((p) => p.type !== 'charger' && p.id !== moving);
+  const chipRects = chipBodies(circuit.parts);
   const chargers = circuit.parts.filter((p) => p.type === 'charger' && p.id !== moving);
   const vb = `${view.x} ${view.y} ${view.w} ${view.h}`;
   const pending = wireFrom ? where(wireFrom) : tool.kind === 'place' && tool.first ? where(tool.first) : null;
@@ -450,7 +451,7 @@ export function BoardView() {
           if (!a || !b) return null;
           const v = sim.holeValue(w.a);
           const [hi, lo] = WIRE_PAINT[w.color ?? 'yellow'] ?? WIRE_PAINT.yellow;
-          const d = wirePath(wireStyle, a, b, seedOf(w.id));
+          const d = wirePath(wireStyle, a, b, seedOf(w.id), chipRects);
           const sel = selected?.kind === 'wire' && selected.id === w.id;
           return (
             <g
@@ -661,3 +662,27 @@ const safeState = (id: string) => {
     return {};
   }
 };
+
+/** The bodies of chips and other DIP parts in bench coordinates, for wires to go around. */
+function chipBodies(parts: PartInstance[]): Rect[] {
+  const out: Rect[] = [];
+  for (const p of parts) {
+    const def = registry.get(p.type);
+    if (!def || def.package.kind !== 'dip') continue;
+    const first = p.pins[def.pins[0].name];
+    const last = p.pins[def.pins[def.package.pins / 2 - 1].name];
+    const a = first && localHoleXY(first);
+    const b = last && localHoleXY(last);
+    const ph = parseHole(first);
+    if (!a || !b || ph.kind === 'free') continue;
+    const board = boardOf(ph.board);
+    const corners = [
+      { x: Math.min(a.x, b.x) - 13, y: 143 },
+      { x: Math.max(a.x, b.x) + 13, y: 143 },
+      { x: Math.min(a.x, b.x) - 13, y: 179 },
+      { x: Math.max(a.x, b.x) + 13, y: 179 },
+    ].map((c) => toBench(board, c));
+    out.push({ x0: Math.min(...corners.map((c) => c.x)), y0: Math.min(...corners.map((c) => c.y)), x1: Math.max(...corners.map((c) => c.x)), y1: Math.max(...corners.map((c) => c.y)) });
+  }
+  return out;
+}

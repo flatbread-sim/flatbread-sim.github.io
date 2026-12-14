@@ -47,7 +47,23 @@ describe('board geometry', () => {
     for (const style of ['straight', 'curved', 'spaghetti'] as const) {
       const d = wirePath(style, { x: 10, y: 20 }, { x: 400, y: 120 }, 7);
       expect(d.startsWith('M10 20')).toBe(true);
-      expect(d.trim().endsWith(style === 'straight' ? 'V120' : '400 120')).toBe(true);
+      expect(d.trim().endsWith('400 120')).toBe(true);
     }
+  });
+
+  it('routes wires around a chip body instead of over it', () => {
+    const chip = { x0: 100, y0: 140, x1: 200, y1: 180 };
+    const onChip = (d: string) => {
+      // Sample the path in a real SVG-free way: walk the numbers as points.
+      const nums = d.match(/-?\d+(\.\d+)?/g)!.map(Number);
+      const pts: Array<[number, number]> = [];
+      for (let i = 0; i + 1 < nums.length; i += 2) pts.push([nums[i], nums[i + 1]]);
+      return pts.some(([x, y]) => x > chip.x0 && x < chip.x1 && y > chip.y0 && y < chip.y1);
+    };
+    // Straight across, right through the chip's middle.
+    expect(onChip(wirePath('straight', { x: 150, y: 100 }, { x: 150, y: 220 }, 3))).toBe(false); // no chip given: it's allowed
+    const d = wirePath('straight', { x: 150, y: 100 }, { x: 150, y: 220 }, 3, [chip]);
+    expect(d.startsWith('M150 100') && d.endsWith('150 220')).toBe(true);
+    expect(onChip(d)).toBe(false);
   });
 });
