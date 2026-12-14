@@ -53,7 +53,7 @@ export function RunControls({ compact = false }: { compact?: boolean }) {
       )}
       {!compact && (
         <div className="fb-seg" role="group" aria-label="Clock speed">
-          {[0.5, 1, 2, 4, 8].map((h) => (
+          {[0.5, 1, 2, 4, 8, 32, 128].map((h) => (
             <button key={h} className={hz === h ? 'on' : ''} onClick={() => st.setProps(clock.id, { hz: h })}>
               {h}
             </button>
@@ -219,8 +219,14 @@ export function SettingsMenu() {
             <button className="fb-btn" onClick={() => { useStore.getState().clear(); setOpen(false); }}>
               Clear the bench
             </button>
-            <button className="fb-btn" onClick={() => { useStore.getState().reset(); setOpen(false); }}>
-              Start over with the example
+          </div>
+          <div className="fb-menu-label">Examples (replace the bench; Undo brings it back)</div>
+          <div className="fb-menu-actions">
+            <button className="fb-btn" onClick={() => { useStore.getState().loadExample('counter'); setOpen(false); }}>
+              4-bit counter
+            </button>
+            <button className="fb-btn" onClick={() => { useStore.getState().loadExample('sap1'); setOpen(false); }}>
+              SAP-1 computer
             </button>
           </div>
         </div>

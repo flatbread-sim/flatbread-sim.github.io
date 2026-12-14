@@ -200,8 +200,14 @@ export const ls157: PartDef = {
 // ----------------------------------------------------------- 74LS189 RAM
 
 const RA = ['A0', 'A1', 'A2', 'A3'];
+const WRITE_PULSE_NS = 25;
 const RD = ['D1', 'D2', 'D3', 'D4'];
 const RQ = ['Q1', 'Q2', 'Q3', 'Q4'];
+
+function preloadWords(data: unknown): Array<number | null> {
+  const s = typeof data === 'string' ? data.replace(/[^0-9a-fA-F]/g, '') : '';
+  return Array.from({ length: 16 }, (_, k) => (k < s.length ? parseInt(s[k], 16) : 0));
+}
 
 /**
  * 64-bit RAM, 16 words of 4 bits. With CS̅ low and WE̅ low the addressed word
@@ -220,7 +226,9 @@ export const ls189: PartDef = {
     pin('Q3', 'out', true), pin('D3'), pin('Q4', 'out', true), pin('D4'), pin('A3'), pin('A2'), pin('A1'), VCC,
   ],
   delayNs: 35,
-  initState: () => ({ mem: new Array<number | null>(16).fill(0) }),
+  // RAM forgets everything without power. props.preload (16 hex digits, word 0 first) is what it
+  // holds at power-up: a stand-in for keying a program in on the DIP switches every time.
+  initState: (props) => ({ mem: preloadWords(props.preload) }),
   evaluate(ctx) {
     const i = ctx.inputs;
     const addr = toNumber(RA.map((a) => i[a]));
@@ -230,15 +238,25 @@ export const ls189: PartDef = {
     if (i.CS === '1') off();
     else if (i.CS !== '0' || !known(i.WE)) RQ.forEach((q) => (out[q] = 'X'));
     else if (i.WE === '0') {
-      const data = toNumber(RD.map((d) => i[d]));
-      mem = addr === null ? mem.map(() => null) : mem.map((w, k) => (k === addr ? data : w));
+      // A write needs WE̅ held low for the datasheet's minimum pulse (25 ns): shorter
+      // glitches, such as gates settling at power-up, store nothing.
+      if (ctx.prev.WE !== '0') {
+        off();
+        return { state: { mem, armed: false }, outputs: out, wakeAfterNs: WRITE_PULSE_NS };
+      }
+      if (ctx.reason === 'wake' || ctx.state.armed) {
+        const data = toNumber(RD.map((d) => i[d]));
+        mem = addr === null ? mem.map(() => null) : mem.map((w, k) => (k === addr ? data : w));
+        off();
+        return { state: { mem, armed: true }, outputs: out };
+      }
       off();
     } else {
       const w = addr === null ? null : mem[addr];
       const bits = w === null ? ['X', 'X', 'X', 'X'] as Logic[] : toBits(w, 4);
       RQ.forEach((q, k) => (out[q] = not(bits[k])));
     }
-    return { state: { mem }, outputs: out };
+    return { state: { mem, armed: false }, outputs: out };
   },
 };
 

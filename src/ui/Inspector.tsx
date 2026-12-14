@@ -284,7 +284,7 @@ function ClockControls({ id, props }: { id: string; props: Record<string, unknow
   return (
     <>
       <div className="fb-seg" role="group" aria-label="Clock speed">
-        {[0.5, 1, 2, 4, 8].map((hz) => (
+        {[0.5, 1, 2, 4, 8, 32, 128].map((hz) => (
           <button key={hz} className={Number(props.hz ?? 1) === hz ? 'on' : ''} onClick={() => st.setProps(id, { hz })}>
             {hz} Hz
           </button>

@@ -238,8 +238,11 @@ function PhoneBench() {
                 <button className="fb-btn" onClick={() => st.clear()}>
                   Clear the bench
                 </button>
-                <button className="fb-btn" onClick={() => st.reset()}>
-                  Start over with the example
+                <button className="fb-btn" onClick={() => st.loadExample('counter')}>
+                  Example: 4-bit counter
+                </button>
+                <button className="fb-btn" onClick={() => st.loadExample('sap1')}>
+                  Example: SAP-1 computer
                 </button>
               </div>
             )}

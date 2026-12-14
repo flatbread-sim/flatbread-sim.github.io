@@ -3,6 +3,7 @@ import { railHole, type HoleId } from '../board/breadboard';
 import type { Circuit, PartInstance, Wire } from '../engine/circuit';
 import { Simulator, type FloatingPolicy } from '../engine/simulator';
 import { createRegistry } from '../parts/registry';
+import { sap1Circuit } from './examples/sap1';
 import { dipHoles } from '../board/place';
 import { customType, shellDef, isCustom, customId, uses, type ChipDesign } from '../lab/model';
 import { expandCircuit } from '../lab/expand';
@@ -58,6 +59,23 @@ export type Tool =
 
 export const WIRE_COLORS = ['red', 'black', 'orange', 'yellow', 'green', 'blue', 'white'] as const;
 export type WireColor = (typeof WIRE_COLORS)[number];
+
+const STARTER_PROBES = [
+  { hole: 'clk.OUT', label: 'CLK' },
+  { hole: 'b1.h9', label: 'QA' },
+  { hole: 'b1.h10', label: 'QB' },
+  { hole: 'b1.h11', label: 'QC' },
+  { hole: 'b1.h12', label: 'QD' },
+];
+
+/** The SAP-1's clock and its step counter, so a new visitor sees each instruction's five steps. */
+const SAP1_PROBES = [
+  { hole: 'clk.e12', label: 'CLK' },
+  { hole: 'ctl.f4', label: 'T0' },
+  { hole: 'ctl.f5', label: 'T1' },
+  { hole: 'ctl.f6', label: 'T2' },
+  { hole: 'clk.e2', label: 'HLT' },
+];
 
 const SAVE_KEY = 'flatbread.circuit.v1';
 const PREFS_KEY = 'flatbread.prefs.v1';
@@ -144,6 +162,8 @@ interface Store extends Prefs {
   reset(): void;
   /** Empty the bench: one board and the charger. Undoable. */
   clear(): void;
+  /** Replace the bench with a ready-made build. Undo brings the old bench back. */
+  loadExample(name: 'counter' | 'sap1'): void;
   /** Power-cycle the circuit: every chip back to its power-up state, wiring untouched. */
   powerCycle(): void;
 }
@@ -215,13 +235,7 @@ export const useStore = create<Store>((set, get) => ({
   tool: { kind: 'select' },
   wireFrom: null,
   selected: null,
-  probes: [
-    { hole: 'clk.OUT', label: 'CLK' },
-    { hole: 'b1.h9', label: 'QA' },
-    { hole: 'b1.h10', label: 'QB' },
-    { hole: 'b1.h11', label: 'QC' },
-    { hole: 'b1.h12', label: 'QD' },
-  ],
+  probes: STARTER_PROBES,
   hoverHole: null,
 
   edit(fn) {
@@ -279,6 +293,12 @@ export const useStore = create<Store>((set, get) => ({
   removeProbe: (hole) => set({ probes: get().probes.filter((p) => p.hole !== hole) }),
   reset() {
     get().edit((c) => ({ ...starterCircuit(), chips: c.chips }));
+  },
+  loadExample(name) {
+    get().edit((c) => ({ ...(name === 'sap1' ? sap1Circuit() : starterCircuit()), chips: c.chips }));
+    get().select(null);
+    traces.clear();
+    set({ probes: name === 'sap1' ? SAP1_PROBES : STARTER_PROBES });
   },
   clear() {
     get().edit((c) => {

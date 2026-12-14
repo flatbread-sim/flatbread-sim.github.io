@@ -64,15 +64,15 @@ export function BoardView() {
   const touches = useRef(new Map<number, Pt>());
   const pinch = useRef<{ dist: number; view: typeof HOME; mid: Pt } | null>(null);
 
-  // Fit the bench when a board is added or removed.
-  const boardCount = boards.length;
-  const firstCount = useRef(boardCount);
+  // Fit the bench when a board is added or removed, or a whole new bench is loaded.
+  const boardKey = boards.map((b) => b.id).join(' ');
+  const firstKey = useRef(boardKey);
   useEffect(() => {
-    if (boardCount === firstCount.current) return;
-    firstCount.current = boardCount;
+    if (boardKey === firstKey.current) return;
+    firstKey.current = boardKey;
     setView(fitBoards(boards));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boardCount]);
+  }, [boardKey]);
 
   const toSvg = useCallback((cx: number, cy: number): Pt => {
     const svg = svgRef.current!;
@@ -645,7 +645,7 @@ function HoleCursor({ at, where, free }: { at: HoleId | null; where: (h: HoleId)
 }
 
 function zoomAbout(v: typeof HOME, at: Pt, k: number): typeof HOME {
-  const w = Math.min(HOME.w * 2.5, Math.max(120, v.w * k));
+  const w = Math.min(HOME.w * 4, Math.max(120, v.w * k));
   const s = w / v.w;
   return { x: at.x - (at.x - v.x) * s, y: at.y - (at.y - v.y) * s, w, h: v.h * s };
 }

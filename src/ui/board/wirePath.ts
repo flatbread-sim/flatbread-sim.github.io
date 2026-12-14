@@ -68,7 +68,9 @@ function control(a: Pt, b: Pt, rs: Rect[] = []): Pt {
   // Arch further over the chip, or swing the other way, whichever clears it.
   let best = first;
   let bestHits = Infinity;
-  for (const bow of [base + 30, base + 60, -base - 30, base + 100, -base - 60, base + 150, -base - 100, base + 220, -base - 160]) {
+  // A long jumper crosses chips on a real board too: it only leans a little, never loops wide.
+  const bows = len > 260 ? [base + 30, -base - 30, base + 60] : [base + 30, base + 60, -base - 30, base + 100, -base - 60, base + 150, -base - 100, base + 220, -base - 160];
+  for (const bow of bows) {
     const c = at(bow);
     const h = hits(sampleQuad(a, c, b), rs);
     if (h === 0) return c;
