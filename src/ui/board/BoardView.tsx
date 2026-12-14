@@ -8,7 +8,7 @@ import { BoardBase, BoardDefs, StripBase } from './BoardBase';
 import { Smoke } from './Smoke';
 import { stripKey } from '../../board/breadboard';
 import { boardAt, boardBounds, boardHoles, boardOf, boardTransform, holeXY, isStrip, JACKS, localHoleXY, nearestHole, nearestHoleAnywhere, toBench, partPos, PITCH, setLayout, type Pt } from './geometry';
-import { ACCENT, INK, viewFor } from './Parts';
+import { ACCENT, INK, VALUE_FILL, viewFor } from './Parts';
 import { seedOf, WIRE_PAINT, wirePath, type Rect } from './wirePath';
 
 
@@ -186,6 +186,7 @@ export function BoardView() {
     const jacks = circuit.parts.flatMap((p) => Object.keys(JACKS[p.type] ?? {}).map((pin) => `${p.id}.${pin}`));
     return { holes: [...allHoles, ...jacks].filter(same), wires: new Set(circuit.wires.filter((w) => same(w.a)).map((w) => w.id)) };
   }, [anchor, circuit, allHoles]);
+  const netColor = anchor ? (VALUE_FILL[sim.holeValue(anchor)] ?? ACCENT) : ACCENT;
   // Module jacks take any number of wires; board holes take one lead each.
   const isFree = (h: HoleId) => !occ.has(h) || parseHole(h).kind === 'free';
 
@@ -437,7 +438,8 @@ export function BoardView() {
         <g className="fb-net" pointerEvents="none">
           {lit.holes.map((h) => {
             const p = where(h);
-            return p ? <circle key={h} cx={p.x} cy={p.y} r="4.6" fill={ACCENT} fillOpacity="0.35" stroke={ACCENT} strokeWidth="1.4" /> : null;
+            // Tinted by the net's level, like the status key: high, low, floating, conflict.
+            return p ? <circle key={h} cx={p.x} cy={p.y} r="4.6" fill={netColor} fillOpacity="0.4" stroke={netColor} strokeWidth="1.6" /> : null;
           })}
         </g>
       )}
@@ -467,7 +469,7 @@ export function BoardView() {
             >
               <path d={d} fill="none" stroke="transparent" strokeWidth="14" />
               {(sel || lit?.wires.has(w.id)) && (
-                <path d={d} fill="none" stroke={ACCENT} strokeWidth={sel ? 11 : 10} strokeLinecap="round" strokeLinejoin="round" strokeOpacity={sel ? 0.55 : 0.4} />
+                <path d={d} fill="none" stroke={sel ? ACCENT : netColor} strokeWidth={sel ? 11 : 10} strokeLinecap="round" strokeLinejoin="round" strokeOpacity={sel ? 0.55 : 0.4} />
               )}
               <path d={d} fill="none" stroke={INK} strokeWidth="6.6" strokeLinecap="round" strokeLinejoin="round" />
               <path d={d} fill="none" stroke={v === '1' ? hi : lo} strokeWidth="4.3" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={v === 'X' ? '5 4' : undefined} opacity={v === 'Z' ? 0.7 : 1} />
