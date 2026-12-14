@@ -161,8 +161,8 @@ export function LedView({ part, selected, state, onDown }: PartViewProps) {
   const lit = state.lit === true;
   return (
     <g className="fb-part" onPointerDown={(e) => onDown(e, part)}>
-      {/* Anode: the long leg, drawn with a kink. Cathode: straight, and the lens has a flat on that side. */}
-      <polyline points={`${a.x},${a.y} ${a.x + (m.x - a.x) * 0.45 + (m.y - a.y) * 0.18},${a.y + (m.y - a.y) * 0.45 - (m.x - a.x) * 0.18} ${m.x},${m.y}`} fill="none" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+      {/* Straight legs; the lens has a flat on the cathode side, like a real LED. */}
+      <line x1={a.x} y1={a.y} x2={m.x} y2={m.y} stroke={INK} strokeWidth="1.6" />
       <line x1={k.x} y1={k.y} x2={m.x} y2={m.y} stroke={INK} strokeWidth="1.6" />
       <circle cx={a.x} cy={a.y} r="1.8" fill={INK} />
       <circle cx={k.x} cy={k.y} r="1.8" fill={INK} />
