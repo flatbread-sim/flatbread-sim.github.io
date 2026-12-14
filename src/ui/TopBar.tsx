@@ -45,9 +45,11 @@ export function RunControls({ compact = false }: { compact?: boolean }) {
       <button className="fb-btn" disabled={running} onClick={() => stepClock(clock.id)}>
         Step
       </button>
-      <button className="fb-btn" title="Power-cycle: every chip back to its power-up state; wiring stays" onClick={() => st.powerCycle()}>
-        Reset
-      </button>
+      {!compact && (
+        <button className="fb-btn" title="Power-cycle: every chip back to its power-up state; wiring stays" onClick={() => st.powerCycle()}>
+          Reset
+        </button>
+      )}
       {!compact && (
         <div className="fb-seg" role="group" aria-label="Clock speed">
           {[0.5, 1, 2, 4, 8].map((h) => (

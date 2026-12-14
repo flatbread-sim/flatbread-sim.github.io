@@ -5,7 +5,7 @@ import { Inspector } from './Inspector';
 import { Palette } from './Palette';
 import { useStore } from './store';
 import { Timing } from './Timing';
-import { FloatingSetting, Logo, PowerPill, RunControls, SettingsMenu, BenchAdd, ToolSwitch, UndoRedo, WireColorTray, WireStyleSwitch } from './TopBar';
+import { FloatingSetting, Logo, PowerPill, RunControls, SettingsMenu, BenchAdd, ThemeSetting, WiresFollowSetting, ToolSwitch, UndoRedo, WireColorTray, WireStyleSwitch } from './TopBar';
 
 function useNarrow() {
   const q = '(max-width: 820px)';
@@ -141,7 +141,15 @@ function PhoneLayout() {
               <div className="fb-settings">
                 <span className="fb-label">Wires</span>
                 <WireStyleSwitch />
+                <ThemeSetting />
                 <FloatingSetting />
+                <WiresFollowSetting />
+                <button className="fb-btn" onClick={() => st.powerCycle()}>
+                  Reset (power-cycle the chips)
+                </button>
+                <button className="fb-btn" onClick={() => st.clear()}>
+                  Clear the bench
+                </button>
                 <button className="fb-btn" onClick={() => st.reset()}>
                   Start over with the example
                 </button>

@@ -290,6 +290,12 @@ export function BoardView() {
         const next = updatePart(c, part.id, () => part);
         return follow ? carryWires(next, d.orig, part) : next;
       });
+      if (follow) {
+        // Timing probes on the moved strips follow too.
+        const st = useStore.getState();
+        const shifted = st.probes.map((pr) => ({ ...pr, hole: shiftHole(pr.hole, stripShifts(d.orig, part)) ?? pr.hole }));
+        useStore.setState({ probes: shifted });
+      }
     }
   };
 
@@ -541,8 +547,10 @@ function BoardHandle({ board, many, selected, onGrab }: { board: Board; many: bo
  * the same step, so the wiring comes along. Rails are shared by everything,
  * so ends on a rail stay put, and an end that would land on a taken hole stays.
  */
-function carryWires(c: Circuit, before: PartInstance, after: PartInstance): Circuit {
-  const shift = new Map<string, { board: Board; dx: number; dy: number }>();
+type Shifts = Map<string, { board: Board; dx: number; dy: number }>;
+
+function stripShifts(before: PartInstance, after: PartInstance): Shifts {
+  const shift: Shifts = new Map();
   for (const [pin, h] of Object.entries(before.pins)) {
     const ph = parseHole(h);
     const to = after.pins[pin];
@@ -552,14 +560,24 @@ function carryWires(c: Circuit, before: PartInstance, after: PartInstance): Circ
     if (!a || !b) continue;
     shift.set(stripKey(h), { board: boardOf(ph.board), dx: b.x - a.x, dy: b.y - a.y });
   }
+  return shift;
+}
+
+/** Where a hole in a moved strip ends up, or null if its strip did not move. */
+function shiftHole(h: HoleId, shift: Shifts): HoleId | null {
+  const s = shift.get(stripKey(h));
+  const at = s && localHoleXY(h);
+  if (!s || !at) return null;
+  return nearestHole(s.board.id, toBench(s.board, { x: at.x + s.dx, y: at.y + s.dy }), 4);
+}
+
+function carryWires(c: Circuit, before: PartInstance, after: PartInstance): Circuit {
+  const shift = stripShifts(before, after);
   if (!shift.size) return c;
   const occ = occupancy(c);
   const wires = c.wires.map((w) => {
     const move = (h: HoleId): HoleId => {
-      const s = shift.get(stripKey(h));
-      const at = s && localHoleXY(h);
-      if (!s || !at) return h;
-      const n = nearestHole(s.board.id, toBench(s.board, { x: at.x + s.dx, y: at.y + s.dy }), 4);
+      const n = shiftHole(h, shift);
       if (!n || (occ.has(n) && occ.get(n) !== w.id)) return h;
       occ.delete(h);
       occ.set(n, w.id);
