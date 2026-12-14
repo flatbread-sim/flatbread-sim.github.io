@@ -23,6 +23,13 @@ export interface Wire {
 export interface Board {
   id: string;
   name?: string;
+  /** 'board' is a full 830-point breadboard; 'strip' is a loose pair of power rails (T+ and T-). */
+  kind?: 'board' | 'strip';
+  /** Where the board sits on the bench (its top-left before rotation), in drawing units. */
+  x?: number;
+  y?: number;
+  /** Quarter turns about the board's centre, in degrees: 0, 90, 180 or 270. */
+  rot?: number;
 }
 
 export interface Circuit {

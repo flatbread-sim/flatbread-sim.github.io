@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import type { HoleId } from '../../board/breadboard';
-import type { PartInstance } from '../../engine/circuit';
+import { parseHole, type HoleId } from '../../board/breadboard';
+import type { Board, Circuit, PartInstance } from '../../engine/circuit';
 import { useFrame } from '../frame';
 import { dipCandidate, moduleCandidate, movedCandidate, placeKind, twoLegCandidate, type Candidate } from '../placement';
 import { addPart, addWire, occupancy, registry, sim, updatePart, useStore } from '../store';
-import { BoardBase } from './BoardBase';
+import { BoardBase, BoardDefs, StripBase } from './BoardBase';
 import { Smoke } from './Smoke';
 import { stripKey } from '../../board/breadboard';
-import { boardHoles, holeXY, JACKS, nearestHole, partPos, type Pt } from './geometry';
+import { boardAt, boardBounds, boardHoles, boardOf, boardTransform, holeXY, isStrip, JACKS, localHoleXY, nearestHole, nearestHoleAnywhere, toBench, partPos, PITCH, setLayout, type Pt } from './geometry';
 import { ACCENT, INK, viewFor } from './Parts';
 import { seedOf, WIRE_PAINT, wirePath } from './wirePath';
 
-const BOARD = 'b1';
 
 /** One end of a placed wire, picked up to move it to another hole. */
 type WireEnd = { wire: string; end: 'a' | 'b' };
@@ -19,17 +18,32 @@ type WireEnd = { wire: string; end: 'a' | 'b' };
 const HOME = { x: -150, y: -20, w: 1130, h: 370 };
 /** On a narrow screen, start zoomed on the left of the bench; drag to pan. */
 const HOME_NARROW = { x: -145, y: -10, w: 470, h: 350 };
-const home = () => (window.innerWidth < 820 ? HOME_NARROW : HOME);
+const home = () => (window.innerWidth < 820 ? HOME_NARROW : fitBoards(useStore.getState().circuit.boards));
+
+/** A view that shows every board, with room on the left for the charger and modules. */
+function fitBoards(boards: Board[]): typeof HOME {
+  if (boards.length <= 1 && !(boards[0]?.x || boards[0]?.y || boards[0]?.rot)) return HOME;
+  setLayout(boards);
+  const rs = boards.map(boardBounds);
+  const x0 = Math.min(...rs.map((r) => r.x)) - 150;
+  const y0 = Math.min(...rs.map((r) => r.y)) - 40;
+  const x1 = Math.max(...rs.map((r) => r.x + r.w)) + 30;
+  const y1 = Math.max(...rs.map((r) => r.y + r.h)) + 30;
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
 
 type Drag =
   | { kind: 'maybe'; start: Pt; client: Pt; part: PartInstance | null; end: WireEnd | null }
   | { kind: 'wireEnd'; end: WireEnd }
   | { kind: 'pan'; client: Pt; view: typeof HOME }
-  | { kind: 'move'; start: Pt; orig: PartInstance; cand: Candidate | null };
+  | { kind: 'move'; start: Pt; orig: PartInstance; cand: Candidate | null }
+  | { kind: 'board'; start: Pt; orig: Board };
 
 export function BoardView() {
   useFrame((s) => s.n);
   const circuit = useStore((s) => s.circuit);
+  const boards = circuit.boards.length ? circuit.boards : [{ id: 'b1' }];
+  setLayout(boards);
   const tool = useStore((s) => s.tool);
   const selected = useStore((s) => s.selected);
   const wireFrom = useStore((s) => s.wireFrom);
@@ -42,11 +56,23 @@ export function BoardView() {
   const drag = useRef<Drag | null>(null);
   const downPart = useRef<PartInstance | null>(null);
   const downEnd = useRef<WireEnd | null>(null);
+  const downBoard = useRef<Board | null>(null);
+  const [boardDrag, setBoardDrag] = useState<Board | null>(null);
   const [dragEnd, setDragEnd] = useState<WireEnd | null>(null);
   const [hoverWire, setHoverWire] = useState<string | null>(null);
   const hoverHole = useStore((s) => s.hoverHole);
   const touches = useRef(new Map<number, Pt>());
   const pinch = useRef<{ dist: number; view: typeof HOME; mid: Pt } | null>(null);
+
+  // Fit the bench when a board is added or removed.
+  const boardCount = boards.length;
+  const firstCount = useRef(boardCount);
+  useEffect(() => {
+    if (boardCount === firstCount.current) return;
+    firstCount.current = boardCount;
+    setView(fitBoards(boards));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boardCount]);
 
   const toSvg = useCallback((cx: number, cy: number): Pt => {
     const svg = svgRef.current!;
@@ -80,7 +106,7 @@ export function BoardView() {
     }
     return null;
   };
-  const holeAt = (pt: Pt) => jackAt(pt) ?? nearestHole(BOARD, pt);
+  const holeAt = (pt: Pt) => jackAt(pt) ?? nearestHoleAnywhere(pt);
 
   // ------------------------------------------------------------ tapping
 
@@ -113,7 +139,9 @@ export function BoardView() {
       st.select({ kind: 'part', id: cand.part.id });
       st.setTool({ kind: 'select' });
     } else if (kind === 'dip') {
-      const cand = dipCandidate(def, BOARD, pt, circuit, undefined, def.type.startsWith('dip') ? { on: Array(def.pins.length / 2).fill(false) } : undefined);
+      const b = boardAt(pt);
+      if (!b || isStrip(b)) return; // chips go across a board's channel
+      const cand = dipCandidate(def, b.id, pt, circuit, undefined, def.type.startsWith('dip') ? { on: Array(def.pins.length / 2).fill(false) } : undefined);
       if (!cand.ok) return;
       st.edit((c) => addPart(c, cand.part));
       st.select({ kind: 'part', id: cand.part.id });
@@ -147,7 +175,9 @@ export function BoardView() {
     }
     return m;
   }, [circuit]);
-  const allHoles = useMemo(() => boardHoles(BOARD).map((h) => h.id), []);
+  const layoutKey = JSON.stringify(boards);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const allHoles = useMemo(() => boards.flatMap((b) => boardHoles(b.id).map((h) => h.id)), [layoutKey]);
   const lit = useMemo(() => {
     if (!anchor) return null;
     const net = sim.netOf(anchor);
@@ -155,7 +185,8 @@ export function BoardView() {
     const jacks = circuit.parts.flatMap((p) => Object.keys(JACKS[p.type] ?? {}).map((pin) => `${p.id}.${pin}`));
     return { holes: [...allHoles, ...jacks].filter(same), wires: new Set(circuit.wires.filter((w) => same(w.a)).map((w) => w.id)) };
   }, [anchor, circuit, allHoles]);
-  const isFree = (h: HoleId) => !occ.has(h) || !h.startsWith(`${BOARD}.`);
+  // Module jacks take any number of wires; board holes take one lead each.
+  const isFree = (h: HoleId) => !occ.has(h) || parseHole(h).kind === 'free';
 
   // ------------------------------------------------------------ pointer
 
@@ -171,6 +202,11 @@ export function BoardView() {
       const [a, b] = [...touches.current.values()];
       pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), view, mid: toSvg((a.x + b.x) / 2, (a.y + b.y) / 2) };
       drag.current = null;
+      return;
+    }
+    if (downBoard.current) {
+      drag.current = { kind: 'board', start: pt, orig: downBoard.current };
+      downBoard.current = null;
       return;
     }
     drag.current = { kind: 'maybe', start: pt, client: { x: e.clientX, y: e.clientY }, part: downPart.current, end: downEnd.current };
@@ -206,6 +242,11 @@ export function BoardView() {
     }
     const cur = drag.current!;
     if (cur.kind === 'wireEnd') return;
+    if (cur.kind === 'board') {
+      const snap = (v: number) => Math.round(v / PITCH) * PITCH;
+      setBoardDrag({ ...cur.orig, x: (cur.orig.x ?? 0) + snap(pt.x - cur.start.x), y: (cur.orig.y ?? 0) + snap(pt.y - cur.start.y) });
+      return;
+    }
     if (cur.kind === 'pan') {
       const u = unitsPerPx();
       setView({ ...cur.view, x: cur.view.x - (e.clientX - cur.client.x) * u, y: cur.view.y - (e.clientY - cur.client.y) * u });
@@ -223,7 +264,15 @@ export function BoardView() {
     drag.current = null;
     setMoveCand(null);
     setDragEnd(null);
+    const moved = boardDrag;
+    setBoardDrag(null);
     if (!d) return;
+    if (d.kind === 'board') {
+      if (moved && (moved.x !== d.orig.x || moved.y !== d.orig.y)) {
+        useStore.getState().edit((c) => ({ ...c, boards: c.boards.map((b) => (b.id === moved.id ? { ...b, x: moved.x, y: moved.y } : b)) }));
+      }
+      return;
+    }
     if (d.kind === 'wireEnd') {
       const target = holeAt(toSvg(e.clientX, e.clientY));
       const w = circuit.wires.find((x) => x.id === d.end.wire);
@@ -236,7 +285,11 @@ export function BoardView() {
     if (d.kind === 'maybe') tap(d.start, d.end ? null : d.part);
     else if (d.kind === 'move' && d.cand?.ok) {
       const part = d.cand.part;
-      useStore.getState().edit((c) => updatePart(c, part.id, () => part));
+      const follow = useStore.getState().wiresFollow;
+      useStore.getState().edit((c) => {
+        const next = updatePart(c, part.id, () => part);
+        return follow ? carryWires(next, d.orig, part) : next;
+      });
     }
   };
 
@@ -284,10 +337,13 @@ export function BoardView() {
     if (tool.kind !== 'place' || !pointer) return null;
     const def = registry.get(tool.type)!;
     const kind = placeKind(def);
-    if (kind === 'dip') return dipCandidate(def, BOARD, pointer, circuit, 'ghost', def.type.startsWith('dip') ? { on: [] } : undefined);
+    if (kind === 'dip') {
+      const b = boardAt(pointer);
+      return b && !isStrip(b) ? dipCandidate(def, b.id, pointer, circuit, 'ghost', def.type.startsWith('dip') ? { on: [] } : undefined) : null;
+    }
     if (kind === 'module') return moduleCandidate(def, pointer, circuit);
     if (tool.first) {
-      const h = nearestHole(BOARD, pointer);
+      const h = nearestHoleAnywhere(pointer);
       if (h) return twoLegCandidate(def, tool.first, h, circuit);
     }
     return null;
@@ -298,8 +354,11 @@ export function BoardView() {
     const View = def && viewFor(def);
     if (!def || !View) return null;
     const live = !opts.ghost && circuit.parts.some((p) => p.id === part.id);
+    // DIP parts are drawn in their board's own frame, so they turn with it.
+    const first = Object.values(part.pins)[0];
+    const onBoard = def.package.kind === 'dip' && first ? boardOf(first.slice(0, first.indexOf('.'))) : null;
     return (
-      <g key={opts.ghost ? `ghost-${part.id}` : part.id} opacity={opts.ghost ? 0.55 : 1} className={opts.bad ? 'fb-bad' : undefined} pointerEvents={opts.ghost ? 'none' : undefined}>
+      <g key={opts.ghost ? `ghost-${part.id}` : part.id} transform={onBoard ? boardTransform(onBoard) : undefined} opacity={opts.ghost ? 0.55 : 1} className={opts.bad ? 'fb-bad' : undefined} pointerEvents={opts.ghost ? 'none' : undefined}>
         <View
           part={part}
           def={def}
@@ -336,7 +395,26 @@ export function BoardView() {
       role="application"
       aria-label="Breadboard"
     >
-      <BoardBase />
+      <BoardDefs />
+      {boards.map((b0) => {
+        const b = boardDrag?.id === b0.id ? boardDrag : b0;
+        return (
+          <g key={b.id} transform={boardTransform(b)} opacity={boardDrag?.id === b.id ? 0.85 : 1}>
+            {isStrip(b) ? <StripBase /> : <BoardBase />}
+            {tool.kind === 'select' && (
+              <BoardHandle
+                board={b}
+                many={boards.length > 1 && !circuit.parts.some((p) => p.type === 'charger' && Object.values(p.pins).some((h) => h.startsWith(`${b.id}.`)))}
+                selected={selected?.kind === 'board' && selected.id === b.id}
+                onGrab={() => {
+                  downBoard.current = b0;
+                  useStore.getState().select({ kind: 'board', id: b.id });
+                }}
+              />
+            )}
+          </g>
+        );
+      })}
       {boardParts.filter((p) => placeKind(registry.get(p.type)!) !== 'module').map((p) => renderPart(p))}
       {boardParts.filter((p) => placeKind(registry.get(p.type)!) === 'module').map((p) => renderPart(p))}
       {chargers.map((p) => renderPart(p))}
@@ -422,7 +500,94 @@ export function BoardView() {
   );
 }
 
-const BADGE: Record<string, [string, string]> = { '1': ['HIGH', '#3DD68C'], '0': ['LOW', '#AAB1BB'], Z: ['FLOATING', '#A78BFA'], X: ['CONFLICT', '#FF8A7D'] };
+/** The tab on a board's corner: drag it to move the board, or tap its buttons to turn or remove it. */
+function BoardHandle({ board, many, selected, onGrab }: { board: Board; many: boolean; selected: boolean; onGrab: () => void }) {
+  const st = useStore.getState();
+  const name = board.name ?? (isStrip(board) ? 'Power strip' : 'Board');
+  const w = 150;
+  const stop = (e: RPointerEvent) => e.stopPropagation();
+  return (
+    <g className="fb-board-tab" transform="translate(16 -22)">
+      <g
+        className="fb-grab"
+        onPointerDown={(e) => {
+          onGrab();
+          void e;
+        }}
+      >
+        <rect width={w} height="24" rx="6" fill={selected ? ACCENT : '#2A2E35'} stroke={INK} strokeWidth="1.4" />
+        <text x="10" y="16" fontSize="10" fontWeight="700" fill={selected ? INK : '#C9CED6'} className="fb-mono">
+          ⠿ {name}
+        </text>
+      </g>
+      <g className="fb-act" onPointerDown={stop} onClick={() => st.edit((c) => ({ ...c, boards: c.boards.map((b) => (b.id === board.id ? { ...b, rot: ((b.rot ?? 0) + 90) % 360 } : b)) }))}>
+        <rect x={w + 4} width="24" height="24" rx="6" fill="#2A2E35" stroke={INK} strokeWidth="1.4" />
+        <text x={w + 16} y="17" textAnchor="middle" fontSize="13" fill="#C9CED6">↻</text>
+        <title>Turn 90°</title>
+      </g>
+      {many && (
+        <g className="fb-act" onPointerDown={stop} onClick={() => st.edit((c) => removeBoard(c, board.id))}>
+          <rect x={w + 32} width="24" height="24" rx="6" fill="#2A2E35" stroke={INK} strokeWidth="1.4" />
+          <text x={w + 44} y="17" textAnchor="middle" fontSize="13" fill="#FF8A7D">×</text>
+          <title>Remove this {isStrip(board) ? 'strip' : 'board'} and everything on it</title>
+        </g>
+      )}
+    </g>
+  );
+}
+
+/**
+ * After a part moves, wire ends plugged into the strips its legs left move by
+ * the same step, so the wiring comes along. Rails are shared by everything,
+ * so ends on a rail stay put, and an end that would land on a taken hole stays.
+ */
+function carryWires(c: Circuit, before: PartInstance, after: PartInstance): Circuit {
+  const shift = new Map<string, { board: Board; dx: number; dy: number }>();
+  for (const [pin, h] of Object.entries(before.pins)) {
+    const ph = parseHole(h);
+    const to = after.pins[pin];
+    if (ph.kind !== 'terminal' || !to || to === h) continue;
+    const a = localHoleXY(h);
+    const b = localHoleXY(to);
+    if (!a || !b) continue;
+    shift.set(stripKey(h), { board: boardOf(ph.board), dx: b.x - a.x, dy: b.y - a.y });
+  }
+  if (!shift.size) return c;
+  const occ = occupancy(c);
+  const wires = c.wires.map((w) => {
+    const move = (h: HoleId): HoleId => {
+      const s = shift.get(stripKey(h));
+      const at = s && localHoleXY(h);
+      if (!s || !at) return h;
+      const n = nearestHole(s.board.id, toBench(s.board, { x: at.x + s.dx, y: at.y + s.dy }), 4);
+      if (!n || (occ.has(n) && occ.get(n) !== w.id)) return h;
+      occ.delete(h);
+      occ.set(n, w.id);
+      return n;
+    };
+    const a = move(w.a);
+    const b = move(w.b);
+    return a === w.a && b === w.b ? w : { ...w, a, b };
+  });
+  return { ...c, wires };
+}
+
+/** Take a board off the bench with the parts and wires plugged into it. */
+export function removeBoard(c: { boards: Board[]; parts: PartInstance[]; wires: { a: string; b: string }[] }, id: string) {
+  const on = (h: string) => h.startsWith(`${id}.`);
+  if (c.parts.some((p) => p.type === 'charger' && Object.values(p.pins).some(on))) return c as never; // the charger's board stays
+  const gone = new Set(c.parts.filter((p) => p.type !== 'charger' && Object.values(p.pins).some(on)).map((p) => p.id));
+  return {
+    ...c,
+    boards: c.boards.filter((b) => b.id !== id),
+    parts: c.parts.filter((p) => !gone.has(p.id)),
+    wires: c.wires.filter((w) => !on(w.a) && !on(w.b)),
+  } as never;
+}
+
+export { boardBounds };
+
+const BADGE: Record<string, [string, string]> = { '1': ['HIGH', 'var(--hi)'], '0': ['LOW', '#AAB1BB'], Z: ['FLOATING', '#A78BFA'], X: ['CONFLICT', '#FF8A7D'] };
 
 /** A small label by the pointer: the hovered net's value. */
 function NetBadge({ at, value, count, leg }: { at: Pt; value: string; count: number; leg?: string }) {

@@ -3,6 +3,7 @@ import type { Logic } from '../engine/logic';
 import type { Warning } from '../engine/simulator';
 import { dipHoles } from '../board/place';
 import { ChipInside } from './ChipInside';
+import { removeBoard } from './board/BoardView';
 import { useFrame } from './frame';
 import { registry, sim, useStore, WIRE_COLORS } from './store';
 
@@ -75,6 +76,42 @@ export function Inspector() {
           </div>
         </>
       );
+  } else if (selected?.kind === 'board') {
+    const b = circuit.boards.find((x) => x.id === selected.id);
+    if (!b) body = <Empty />;
+    else {
+      const strip = b.kind === 'strip';
+      const count = circuit.parts.filter((p) => p.type !== 'charger' && Object.values(p.pins).some((h) => h.startsWith(`${b.id}.`))).length;
+      const turn = () => st.edit((c) => ({ ...c, boards: c.boards.map((x) => (x.id === b.id ? { ...x, rot: ((x.rot ?? 0) + 90) % 360 } : x)) }));
+      body = (
+        <>
+          <h2>{b.name ?? (strip ? 'Power strip' : 'Board')}</h2>
+          <p className="fb-dim">
+            {strip
+              ? 'Two long rails. Use it for extra power, or turn it on its side as a hard bus.'
+              : 'An 830-point breadboard.'}{' '}
+            Drag the tab to move it; everything plugged in comes along.
+          </p>
+          <div className="fb-row">
+            Parts on it <b className="mono">{count}</b>
+          </div>
+          <div className="fb-actions">
+            <button onClick={turn}>Turn 90°</button>
+            {circuit.boards.length > 1 && (
+              <button
+                className="danger"
+                onClick={() => {
+                  st.edit((c) => removeBoard(c, b.id));
+                  st.select(null);
+                }}
+              >
+                Remove
+              </button>
+            )}
+          </div>
+        </>
+      );
+    }
   } else if (selected?.kind === 'part') {
     const part = circuit.parts.find((p) => p.id === selected.id);
     const def = part && registry.get(part.type);

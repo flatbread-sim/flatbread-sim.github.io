@@ -2,11 +2,11 @@ import type { PointerEvent as RPointerEvent } from 'react';
 import type { PartInstance } from '../../engine/circuit';
 import type { Logic } from '../../engine/logic';
 import type { PartDef } from '../../parts/types';
-import { holeXY, partPos, type Pt } from './geometry';
+import { holeXY, localHoleXY, partPos, type Pt } from './geometry';
 
 export const INK = '#211E1B';
-export const ACCENT = '#FFB703';
-export const VALUE_FILL: Record<Logic, string> = { '1': '#3DD68C', '0': '#5C6370', Z: '#A78BFA', X: '#E5483B' };
+export const ACCENT = 'var(--accent, #FFB703)';
+export const VALUE_FILL: Record<Logic, string> = { '1': 'var(--hi, #3DD68C)', '0': '#5C6370', Z: '#A78BFA', X: '#E5483B' };
 
 export interface PartViewProps {
   part: PartInstance;
@@ -21,14 +21,16 @@ export interface PartViewProps {
 }
 
 const xy = (h: string) => holeXY(h)!;
+/** DIP parts are drawn inside their board's transform, so they use board-local positions. */
+const lxy = (h: string) => localHoleXY(h) ?? { x: 0, y: 0 };
 
 // ---------------------------------------------------------------- DIP chips
 
 export function ChipView({ part, def, selected, value, onDown }: PartViewProps) {
   const n = def.package.kind === 'dip' ? def.package.pins : 0;
   const half = n / 2;
-  const p1 = xy(part.pins[def.pins[0].name]);
-  const pn = xy(part.pins[def.pins[half - 1].name]);
+  const p1 = lxy(part.pins[def.pins[0].name]);
+  const pn = lxy(part.pins[def.pins[half - 1].name]);
   const x0 = p1.x - 10;
   const w = pn.x - p1.x + 20;
   return (
@@ -43,7 +45,7 @@ export function ChipView({ part, def, selected, value, onDown }: PartViewProps) 
       </text>
       {selected &&
         def.pins.map((pin, i) => {
-          const h = xy(part.pins[pin.name]);
+          const h = lxy(part.pins[pin.name]);
           const top = i >= half;
           return <rect key={pin.name} x={h.x - 2.5} y={top ? 137.5 : 175.5} width="5" height="9" rx="1" fill={VALUE_FILL[value(pin.name)]} stroke={INK} strokeWidth="0.9" />;
         })}
@@ -56,7 +58,7 @@ export function ChipView({ part, def, selected, value, onDown }: PartViewProps) 
 
 export function DipSwitchView({ part, def, selected, onDown, onAct }: PartViewProps) {
   const n = def.pins.length / 2;
-  const p1 = xy(part.pins['1']);
+  const p1 = lxy(part.pins['1']);
   const x0 = p1.x - 10;
   const w = (n - 1) * 14 + 20;
   const on = (part.props?.on as boolean[] | undefined) ?? [];
@@ -102,7 +104,7 @@ const SEG_PATHS: Record<string, string> = {
 };
 
 export function SevenSegView({ part, def, selected, state, onDown }: PartViewProps) {
-  const p1 = xy(part.pins[def.pins[0].name]);
+  const p1 = lxy(part.pins[def.pins[0].name]);
   const x0 = p1.x - 10;
   const w = 4 * 14 + 20;
   const lit = (state.lit as boolean[] | undefined) ?? [];
@@ -124,7 +126,7 @@ export function SevenSegView({ part, def, selected, state, onDown }: PartViewPro
 }
 
 export function LedBarView({ part, selected, state, onDown }: PartViewProps) {
-  const p1 = xy(part.pins.A1);
+  const p1 = lxy(part.pins.A1);
   const x0 = p1.x - 10;
   const w = 9 * 14 + 20;
   const lit = (state.lit as boolean[] | undefined) ?? [];

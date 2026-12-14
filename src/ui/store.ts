@@ -3,6 +3,7 @@ import { railHole, type HoleId } from '../board/breadboard';
 import type { Circuit, PartInstance, Wire } from '../engine/circuit';
 import { Simulator, type FloatingPolicy } from '../engine/simulator';
 import { createRegistry } from '../parts/registry';
+import { traces } from './frame';
 import { starterCircuit } from './starter';
 
 export const registry = createRegistry();
@@ -21,10 +22,15 @@ export type WireColor = (typeof WIRE_COLORS)[number];
 const SAVE_KEY = 'flatbread.circuit.v1';
 const PREFS_KEY = 'flatbread.prefs.v1';
 
+export type Theme = 'night' | 'day' | 'mint';
+
 interface Prefs {
   wireStyle: WireStyle;
   wireColor: WireColor;
   floating: FloatingPolicy;
+  /** Moving a part carries along wire ends plugged into its strips. */
+  wiresFollow: boolean;
+  theme: Theme;
 }
 
 function loadCircuit(): Circuit {
@@ -41,7 +47,7 @@ function loadCircuit(): Circuit {
 }
 
 function loadPrefs(): Prefs {
-  const fallback: Prefs = { wireStyle: 'curved', wireColor: 'yellow', floating: 'ttl' };
+  const fallback: Prefs = { wireStyle: 'curved', wireColor: 'yellow', floating: 'ttl', wiresFollow: true, theme: 'night' };
   try {
     return { ...fallback, ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<Prefs>) };
   } catch {
@@ -51,6 +57,7 @@ function loadPrefs(): Prefs {
 
 const initial = loadCircuit();
 const prefs = loadPrefs();
+document.documentElement.dataset.theme = prefs.theme;
 
 /** The one simulator. React reads from it on each animation frame. */
 export const sim = new Simulator(initial, registry, { floating: prefs.floating });
@@ -62,7 +69,7 @@ interface Store extends Prefs {
   tool: Tool;
   /** First end of a wire being drawn. */
   wireFrom: HoleId | null;
-  selected: { kind: 'part' | 'wire'; id: string } | null;
+  selected: { kind: 'part' | 'wire' | 'board'; id: string } | null;
   /** Holes whose values the timing diagram follows. */
   probes: Array<{ hole: HoleId; label: string }>;
   hoverHole: HoleId | null;
@@ -81,6 +88,10 @@ interface Store extends Prefs {
   addProbe(hole: HoleId, label: string): void;
   removeProbe(hole: HoleId): void;
   reset(): void;
+  /** Empty the bench: one board and the charger. Undoable. */
+  clear(): void;
+  /** Power-cycle the circuit: every chip back to its power-up state, wiring untouched. */
+  powerCycle(): void;
 }
 
 let ids = 0;
@@ -151,8 +162,13 @@ export const useStore = create<Store>((set, get) => ({
   setPref(key, value) {
     if (key === 'floating') sim.setFloatingPolicy(value as FloatingPolicy);
     set({ [key]: value } as Partial<Store>);
-    const { wireStyle, wireColor, floating } = get();
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ wireStyle, wireColor, floating }));
+    const { wireStyle, wireColor, floating, wiresFollow, theme } = get();
+    if (key === 'theme') document.documentElement.dataset.theme = value as string;
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ wireStyle, wireColor, floating, wiresFollow, theme }));
+    } catch {
+      /* private mode: keep the choice for this visit */
+    }
   },
   addProbe(hole, label) {
     if (get().probes.some((p) => p.hole === hole)) return;
@@ -161,6 +177,22 @@ export const useStore = create<Store>((set, get) => ({
   removeProbe: (hole) => set({ probes: get().probes.filter((p) => p.hole !== hole) }),
   reset() {
     get().edit(() => starterCircuit());
+  },
+  clear() {
+    get().edit((c) => {
+      const charger = c.parts.find((p) => p.type === 'charger');
+      return {
+        boards: [{ id: 'b1', name: 'Main board' }],
+        parts: [{ id: charger?.id ?? 'psu', type: 'charger', pins: defaultChargerPins('b1'), props: { plugged: true } }],
+        wires: [],
+      };
+    });
+    get().select(null);
+  },
+  powerCycle() {
+    sim.setCircuit({ ...get().circuit, parts: [] });
+    sim.setCircuit(get().circuit);
+    traces.clear();
   },
 }));
 

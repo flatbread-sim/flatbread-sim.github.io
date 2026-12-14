@@ -1,3 +1,4 @@
+import { boardBounds, setLayout } from './board/geometry';
 import { useState } from 'react';
 import { stepClock } from './Inspector';
 import { useStore, WIRE_COLORS, type WireStyle } from './store';
@@ -44,6 +45,9 @@ export function RunControls({ compact = false }: { compact?: boolean }) {
       <button className="fb-btn" disabled={running} onClick={() => stepClock(clock.id)}>
         Step
       </button>
+      <button className="fb-btn" title="Power-cycle: every chip back to its power-up state; wiring stays" onClick={() => st.powerCycle()}>
+        Reset
+      </button>
       {!compact && (
         <div className="fb-seg" role="group" aria-label="Clock speed">
           {[0.5, 1, 2, 4, 8].map((h) => (
@@ -64,7 +68,7 @@ export function PowerPill() {
   const on = charger.props?.plugged !== false;
   return (
     <button className="fb-pill" aria-pressed={on} onClick={() => useStore.getState().setProps(charger.id, { plugged: !on })} title="Plug or unplug the charger">
-      <span className="dot" style={{ background: on ? '#FFB703' : '#5C6370' }} />
+      <span className="dot" style={{ background: on ? 'var(--accent)' : '#5C6370' }} />
       {on ? '5 V on' : 'Unplugged'}
     </button>
   );
@@ -119,6 +123,38 @@ export function FloatingSetting() {
   );
 }
 
+export function ThemeSetting() {
+  const theme = useStore((s) => s.theme);
+  return (
+    <div className="fb-setting">
+      Theme
+      <div className="fb-seg" role="radiogroup" aria-label="Theme">
+        {(
+          [
+            ['night', 'Night'],
+            ['day', 'Day'],
+            ['mint', 'Mint'],
+          ] as const
+        ).map(([v, label]) => (
+          <button key={v} role="radio" aria-checked={theme === v} className={theme === v ? 'on' : ''} onClick={() => useStore.getState().setPref('theme', v)}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function WiresFollowSetting() {
+  const on = useStore((s) => s.wiresFollow);
+  return (
+    <label className="fb-setting">
+      Wires follow moved parts
+      <input type="checkbox" checked={on} onChange={(e) => useStore.getState().setPref('wiresFollow', e.target.checked)} />
+    </label>
+  );
+}
+
 /** Settings that are set once and left alone live behind a gear, not on the bar. */
 export function SettingsMenu() {
   const [open, setOpen] = useState(false);
@@ -129,10 +165,17 @@ export function SettingsMenu() {
       </button>
       {open && (
         <div className="fb-menu" role="dialog" aria-label="Settings">
+          <ThemeSetting />
           <FloatingSetting />
-          <button className="fb-btn" onClick={() => { useStore.getState().reset(); setOpen(false); }}>
-            Start over with the example
-          </button>
+          <WiresFollowSetting />
+          <div className="fb-menu-actions">
+            <button className="fb-btn" onClick={() => { useStore.getState().clear(); setOpen(false); }}>
+              Clear the bench
+            </button>
+            <button className="fb-btn" onClick={() => { useStore.getState().reset(); setOpen(false); }}>
+              Start over with the example
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -165,6 +208,30 @@ export function WireColorTray() {
       {WIRE_COLORS.map((c) => (
         <button key={c} role="radio" aria-checked={wireColor === c} aria-label={c} className={`fb-swatch c-${c}${wireColor === c ? ' on' : ''}`} onClick={() => useStore.getState().setPref('wireColor', c)} />
       ))}
+    </div>
+  );
+}
+
+/** Bench buttons: another breadboard, or a loose power strip (for power or a hard bus). */
+export function BenchAdd() {
+  const tool = useStore((s) => s.tool);
+  if (tool.kind === 'wire') return null;
+  const add = (kind: 'board' | 'strip') =>
+    useStore.getState().edit((c) => {
+      const boards = c.boards.length ? c.boards : [{ id: 'b1' }];
+      const prefix = kind === 'strip' ? 'rail' : 'b';
+      let n = 1;
+      while (boards.some((b) => b.id === `${prefix}${n}`)) n++;
+      setLayout(boards);
+      const bottom = Math.max(...boards.map((b) => { const r = boardBounds(b); return r.y + r.h; }));
+      const id = `${prefix}${n}`;
+      const name = kind === 'strip' ? `Power strip ${n}` : `Board ${n}`;
+      return { ...c, boards: [...boards, { id, name, kind, x: 0, y: Math.ceil((bottom + 42) / 14) * 14, rot: 0 }] };
+    });
+  return (
+    <div className="fb-benchadd">
+      <button onClick={() => add('board')}>+ Board</button>
+      <button onClick={() => add('strip')}>+ Power strip</button>
     </div>
   );
 }

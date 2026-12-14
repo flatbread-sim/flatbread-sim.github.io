@@ -3,7 +3,7 @@ import type { HoleId } from '../board/breadboard';
 import type { Circuit, PartInstance } from '../engine/circuit';
 import type { PartDef } from '../parts/types';
 import { COLUMNS } from '../board/breadboard';
-import { holeXY, nearestHole, partPos, PITCH, type Pt } from './board/geometry';
+import { boardOf, localHoleXY, nearestHole, partPos, PITCH, toBench, toLocal, type Pt } from './board/geometry';
 import { occupancy } from './store';
 
 /** The next free friendly id: u1, u2… for chips, d1… for LEDs. */
@@ -30,7 +30,8 @@ const free = (holes: HoleId[], occ: Map<HoleId, string>, self?: string) => holes
 /** A DIP part straddling the channel, centred under the pointer. */
 export function dipCandidate(def: PartDef, board: string, pt: Pt, circuit: Circuit, id = nextId(def.type.startsWith('dip') ? 'sw' : 'u', circuit), props?: Record<string, unknown>): Candidate {
   const half = def.package.kind === 'dip' ? def.package.pins / 2 : 0;
-  const col = Math.round((pt.x - 40) / PITCH) + 1 - Math.floor((half - 1) / 2);
+  const local = toLocal(boardOf(board), pt);
+  const col = Math.round((local.x - 40) / PITCH) + 1 - Math.floor((half - 1) / 2);
   const clamped = Math.max(1, Math.min(COLUMNS - half + 1, col));
   const part: PartInstance = { id, type: def.type, pins: dipHoles(def, board, clamped), props };
   return { part, ok: free(Object.values(part.pins), occupancy(circuit), id) };
@@ -61,14 +62,17 @@ export function movedCandidate(def: PartDef, orig: PartInstance, d: Pt, circuit:
     const at = partPos(orig);
     return { part: { ...orig, props: { ...orig.props, pos: { x: Math.round(at.x + d.x), y: Math.round(at.y + d.y) } } }, ok: true };
   }
-  const sx = Math.round(d.x / PITCH) * PITCH;
-  const sy = placeKind(def) === 'dip' ? 0 : Math.round(d.y / PITCH) * PITCH;
   const pins: Record<string, HoleId> = {};
   let ok = true;
   for (const [pin, h] of Object.entries(orig.pins)) {
-    const at = holeXY(h);
-    const board = h.slice(0, h.indexOf('.'));
-    const next = at && nearestHole(board, { x: at.x + sx, y: at.y + sy }, 4);
+    // Snap the drag in the board's own frame, so a turned board still moves chips along its rows.
+    const board = boardOf(h.slice(0, h.indexOf('.')));
+    const o = toLocal(board, { x: 0, y: 0 });
+    const dl = toLocal(board, d);
+    const sx = Math.round((dl.x - o.x) / PITCH) * PITCH;
+    const sy = placeKind(def) === 'dip' ? 0 : Math.round((dl.y - o.y) / PITCH) * PITCH;
+    const at = localHoleXY(h);
+    const next = at && nearestHole(board.id, toBench(board, { x: at.x + sx, y: at.y + sy }), 4);
     if (!next) {
       ok = false;
       pins[pin] = h;

@@ -1,5 +1,5 @@
 import { COLUMNS, LOWER_ROWS, parseHole, RAIL_POSITIONS, RAILS, UPPER_ROWS, type HoleId, type Rail } from '../../board/breadboard';
-import type { Circuit, PartInstance } from '../../engine/circuit';
+import type { Board, Circuit, PartInstance } from '../../engine/circuit';
 
 /**
  * Board drawing coordinates, in SVG units. One hole pitch is 14 units
@@ -9,6 +9,71 @@ import type { Circuit, PartInstance } from '../../engine/circuit';
 export const PITCH = 14;
 export const BOARD_W = 948;
 export const BOARD_H = 322;
+/** A loose power strip: two rails, the same length as a board. */
+export const STRIP_H = 56;
+const STRIP_RAIL_Y: Partial<Record<Rail, number>> = { 'T+': 21, 'T-': 35 };
+
+// ------------------------------------------------------------ bench layout
+
+/**
+ * Where each board sits on the bench. Kept here, outside React, so any
+ * drawing helper can turn a hole id into bench coordinates; the board view
+ * refreshes it from the circuit on every render.
+ */
+const layout = new Map<string, Board>();
+export function setLayout(boards: Board[]) {
+  layout.clear();
+  for (const b of boards) layout.set(b.id, b);
+}
+export const boardOf = (id: string): Board => layout.get(id) ?? { id };
+export const isStrip = (b: Board) => b.kind === 'strip';
+export const boardSize = (b: Board): Pt => ({ x: BOARD_W, y: isStrip(b) ? STRIP_H : BOARD_H });
+
+/** Board-local point to bench point: turn about the board's centre, then shift. */
+export function toBench(b: Board, p: Pt): Pt {
+  const { x: w, y: h } = boardSize(b);
+  const r = (((b.rot ?? 0) % 360) + 360) % 360;
+  const dx = p.x - w / 2;
+  const dy = p.y - h / 2;
+  const [rx, ry] = r === 90 ? [-dy, dx] : r === 180 ? [-dx, -dy] : r === 270 ? [dy, -dx] : [dx, dy];
+  return { x: rx + w / 2 + (b.x ?? 0), y: ry + h / 2 + (b.y ?? 0) };
+}
+
+export function toLocal(b: Board, p: Pt): Pt {
+  const { x: w, y: h } = boardSize(b);
+  const r = (((b.rot ?? 0) % 360) + 360) % 360;
+  const dx = p.x - (b.x ?? 0) - w / 2;
+  const dy = p.y - (b.y ?? 0) - h / 2;
+  const [rx, ry] = r === 90 ? [dy, -dx] : r === 180 ? [-dx, -dy] : r === 270 ? [-dy, dx] : [dx, dy];
+  return { x: rx + w / 2, y: ry + h / 2 };
+}
+
+/** The SVG transform that draws board-local content in place on the bench. */
+export function boardTransform(b: Board): string {
+  const { x: w, y: h } = boardSize(b);
+  return `translate(${b.x ?? 0} ${b.y ?? 0}) rotate(${b.rot ?? 0} ${w / 2} ${h / 2})`;
+}
+
+/** The bench rectangle a board covers. */
+export function boardBounds(b: Board): { x: number; y: number; w: number; h: number } {
+  const { x: w, y: h } = boardSize(b);
+  const corners = [toBench(b, { x: 0, y: 0 }), toBench(b, { x: w, y: h })];
+  const x = Math.min(corners[0].x, corners[1].x);
+  const y = Math.min(corners[0].y, corners[1].y);
+  return { x, y, w: Math.abs(corners[0].x - corners[1].x), h: Math.abs(corners[0].y - corners[1].y) };
+}
+
+/** The board under a bench point, topmost (last) first. */
+export function boardAt(pt: Pt): Board | null {
+  const all = [...layout.values()].reverse();
+  for (const b of all) {
+    const l = toLocal(b, pt);
+    const s = boardSize(b);
+    if (l.x >= 0 && l.y >= 0 && l.x <= s.x && l.y <= s.y) return b;
+  }
+  return null;
+}
+export const allBoards = () => [...layout.values()];
 
 export const colX = (col: number) => 40 + PITCH * (col - 1);
 
@@ -37,10 +102,24 @@ export function partPos(p: PartInstance): Pt {
 }
 
 /** The drawing position of any hole: on a board, or a module's jack. */
+/** A board hole's position in its own board's coordinates. */
+export function localHoleXY(h: HoleId): Pt | null {
+  const ph = parseHole(h);
+  if (ph.kind === 'terminal') return isStrip(boardOf(ph.board)) ? null : { x: colX(ph.col), y: ROW_Y[ph.row] };
+  if (ph.kind === 'rail') {
+    if (!isStrip(boardOf(ph.board))) return { x: railX(ph.pos), y: RAIL_Y[ph.rail] };
+    const y = STRIP_RAIL_Y[ph.rail];
+    return y === undefined ? null : { x: railX(ph.pos), y };
+  }
+  return null;
+}
+
 export function holeXY(h: HoleId, circuit?: Circuit): Pt | null {
   const ph = parseHole(h);
-  if (ph.kind === 'terminal') return { x: colX(ph.col), y: ROW_Y[ph.row] };
-  if (ph.kind === 'rail') return { x: railX(ph.pos), y: RAIL_Y[ph.rail] };
+  if (ph.kind !== 'free') {
+    const l = localHoleXY(h);
+    return l && toBench(boardOf(ph.board), l);
+  }
   if (!circuit) return null;
   const dot = h.lastIndexOf('.');
   const part = circuit.parts.find((p) => p.id === h.slice(0, dot));
@@ -53,15 +132,24 @@ export function holeXY(h: HoleId, circuit?: Circuit): Pt | null {
 /** Every hole on a board, with its position, for hit-testing and drawing. */
 export function boardHoles(board: string): Array<{ id: HoleId; x: number; y: number }> {
   const out: Array<{ id: HoleId; x: number; y: number }> = [];
-  for (let c = 1; c <= COLUMNS; c++) {
-    for (const r of [...UPPER_ROWS, ...LOWER_ROWS]) out.push({ id: `${board}.${r}${c}`, x: colX(c), y: ROW_Y[r] });
+  const b = boardOf(board);
+  const add = (id: HoleId, x: number, y: number) => out.push({ id, ...toBench(b, { x, y }) });
+  if (isStrip(b)) {
+    for (const [rail, y] of Object.entries(STRIP_RAIL_Y)) for (let p = 1; p <= RAIL_POSITIONS; p++) add(`${board}.${rail}${p}`, railX(p), y!);
+    return out;
   }
-  for (const rail of RAILS) for (let p = 1; p <= RAIL_POSITIONS; p++) out.push({ id: `${board}.${rail}${p}`, x: railX(p), y: RAIL_Y[rail] });
+  for (let c = 1; c <= COLUMNS; c++) {
+    for (const r of [...UPPER_ROWS, ...LOWER_ROWS]) add(`${board}.${r}${c}`, colX(c), ROW_Y[r]);
+  }
+  for (const rail of RAILS) for (let p = 1; p <= RAIL_POSITIONS; p++) add(`${board}.${rail}${p}`, railX(p), RAIL_Y[rail]);
   return out;
 }
 
 /** The nearest board hole within `reach` units of a point, or null. */
-export function nearestHole(board: string, pt: Pt, reach = 9): HoleId | null {
+export function nearestHole(board: string, bench: Pt, reach = 9): HoleId | null {
+  const b = boardOf(board);
+  const pt = toLocal(b, bench);
+  const strip = isStrip(b);
   const c = Math.round((pt.x - 40) / PITCH) + 1;
   let best: HoleId | null = null;
   let bestD = reach * reach;
@@ -72,11 +160,22 @@ export function nearestHole(board: string, pt: Pt, reach = 9): HoleId | null {
       best = id;
     }
   };
-  if (c >= 1 && c <= COLUMNS) for (const [r, y] of Object.entries(ROW_Y)) consider(`${board}.${r}${c}`, colX(c), y);
+  if (!strip && c >= 1 && c <= COLUMNS) for (const [r, y] of Object.entries(ROW_Y)) consider(`${board}.${r}${c}`, colX(c), y);
   for (const rail of RAILS) {
-    const y = RAIL_Y[rail];
-    if (Math.abs(y - pt.y) > reach) continue;
+    const y = strip ? STRIP_RAIL_Y[rail] : RAIL_Y[rail];
+    if (y === undefined || Math.abs(y - pt.y) > reach) continue;
     for (let p = 1; p <= RAIL_POSITIONS; p++) consider(`${board}.${rail}${p}`, railX(p), y);
   }
   return best;
+}
+
+/** The nearest hole on any board. */
+export function nearestHoleAnywhere(pt: Pt, reach = 9): HoleId | null {
+  const b = boardAt(pt);
+  if (b) return nearestHole(b.id, pt, reach);
+  for (const o of allBoards()) {
+    const h = nearestHole(o.id, pt, reach);
+    if (h) return h;
+  }
+  return null;
 }
