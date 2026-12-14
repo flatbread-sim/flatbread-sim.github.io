@@ -149,3 +149,4 @@ button:disabled { opacity: 0.4; cursor: default; }
 @media (max-width: 1100px) {
   .fb-app:not(.phone) .fb-top .fb-seg[aria-label="Clock speed"] { display: none; }
 }
+.fb-wire-end { cursor: move; }

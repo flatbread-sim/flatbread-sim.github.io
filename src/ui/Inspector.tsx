@@ -32,8 +32,9 @@ export function Inspector() {
         <>
           <h2>Jumper wire</h2>
           <p className="fb-dim mono">
-            {w.a} → {w.b}
+            {shortHole(w.a)} → {shortHole(w.b)}
           </p>
+          <p className="fb-dim">Drag either end to move it to another hole.</p>
           <div className="fb-row">
             Net value <Value v={sim.holeValue(w.a)} />
           </div>

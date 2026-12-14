@@ -10,6 +10,9 @@ import { ACCENT, INK, viewFor } from './Parts';
 import { seedOf, WIRE_PAINT, wirePath } from './wirePath';
 
 const BOARD = 'b1';
+
+/** One end of a placed wire, picked up to move it to another hole. */
+type WireEnd = { wire: string; end: 'a' | 'b' };
 /** Everything on the bench, with a margin: the charger and modules sit left of the board. */
 const HOME = { x: -150, y: -20, w: 1130, h: 370 };
 /** On a narrow screen, start zoomed on the left of the bench; drag to pan. */
@@ -17,7 +20,8 @@ const HOME_NARROW = { x: -145, y: -10, w: 470, h: 350 };
 const home = () => (window.innerWidth < 820 ? HOME_NARROW : HOME);
 
 type Drag =
-  | { kind: 'maybe'; start: Pt; client: Pt; part: PartInstance | null }
+  | { kind: 'maybe'; start: Pt; client: Pt; part: PartInstance | null; end: WireEnd | null }
+  | { kind: 'wireEnd'; end: WireEnd }
   | { kind: 'pan'; client: Pt; view: typeof HOME }
   | { kind: 'move'; start: Pt; orig: PartInstance; cand: Candidate | null };
 
@@ -35,6 +39,8 @@ export function BoardView() {
   const [moveCand, setMoveCand] = useState<Candidate | null>(null);
   const drag = useRef<Drag | null>(null);
   const downPart = useRef<PartInstance | null>(null);
+  const downEnd = useRef<WireEnd | null>(null);
+  const [dragEnd, setDragEnd] = useState<WireEnd | null>(null);
   const touches = useRef(new Map<number, Pt>());
   const pinch = useRef<{ dist: number; view: typeof HOME; mid: Pt } | null>(null);
 
@@ -136,8 +142,9 @@ export function BoardView() {
       drag.current = null;
       return;
     }
-    drag.current = { kind: 'maybe', start: pt, client: { x: e.clientX, y: e.clientY }, part: downPart.current };
+    drag.current = { kind: 'maybe', start: pt, client: { x: e.clientX, y: e.clientY }, part: downPart.current, end: downEnd.current };
     downPart.current = null;
+    downEnd.current = null;
   };
 
   const onMove = (e: RPointerEvent<SVGSVGElement>) => {
@@ -155,12 +162,19 @@ export function BoardView() {
     if (!d) return;
     if (d.kind === 'maybe') {
       if (Math.hypot(e.clientX - d.client.x, e.clientY - d.client.y) < 5) return;
+      if (d.end && tool.kind === 'select') {
+        useStore.getState().select({ kind: 'wire', id: d.end.wire });
+        drag.current = { kind: 'wireEnd', end: d.end };
+        setDragEnd(d.end);
+        return;
+      }
       if (d.part && tool.kind === 'select') {
         useStore.getState().select({ kind: 'part', id: d.part.id });
         drag.current = { kind: 'move', start: d.start, orig: d.part, cand: null };
       } else drag.current = { kind: 'pan', client: d.client, view };
     }
     const cur = drag.current!;
+    if (cur.kind === 'wireEnd') return;
     if (cur.kind === 'pan') {
       const u = unitsPerPx();
       setView({ ...cur.view, x: cur.view.x - (e.clientX - cur.client.x) * u, y: cur.view.y - (e.clientY - cur.client.y) * u });
@@ -177,8 +191,18 @@ export function BoardView() {
     const d = drag.current;
     drag.current = null;
     setMoveCand(null);
+    setDragEnd(null);
     if (!d) return;
-    if (d.kind === 'maybe') tap(d.start, d.part);
+    if (d.kind === 'wireEnd') {
+      const target = holeAt(toSvg(e.clientX, e.clientY));
+      const w = circuit.wires.find((x) => x.id === d.end.wire);
+      const other = w && (d.end.end === 'a' ? w.b : w.a);
+      if (w && target && target !== other && target !== w[d.end.end] && isFree(target)) {
+        useStore.getState().edit((c) => ({ ...c, wires: c.wires.map((x) => (x.id === w.id ? { ...x, [d.end.end]: target } : x)) }));
+      }
+      return;
+    }
+    if (d.kind === 'maybe') tap(d.start, d.end ? null : d.part);
     else if (d.kind === 'move' && d.cand?.ok) {
       const part = d.cand.part;
       useStore.getState().edit((c) => updatePart(c, part.id, () => part));
@@ -285,8 +309,11 @@ export function BoardView() {
 
       <g className="fb-wires">
         {circuit.wires.map((w) => {
-          const a = where(w.a);
-          const b = where(w.b);
+          const dragging = dragEnd?.wire === w.id && pointer ? dragEnd.end : null;
+          const snap = dragging ? holeAt(pointer!) : null;
+          const loose = dragging ? (snap && where(snap)) || pointer! : null;
+          const a = dragging === 'a' ? loose : where(w.a);
+          const b = dragging === 'b' ? loose : where(w.b);
           if (!a || !b) return null;
           const v = sim.holeValue(w.a);
           const [hi, lo] = WIRE_PAINT[w.color ?? 'yellow'] ?? WIRE_PAINT.yellow;
@@ -308,6 +335,27 @@ export function BoardView() {
               <path d={d} fill="none" stroke={v === '1' ? hi : lo} strokeWidth="4.3" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={v === 'X' ? '5 4' : undefined} opacity={v === 'Z' ? 0.7 : 1} />
               <circle cx={a.x} cy={a.y} r="2.6" fill={INK} />
               <circle cx={b.x} cy={b.y} r="2.6" fill={INK} />
+              {tool.kind === 'select' &&
+                (['a', 'b'] as const).map((end) => {
+                  const p = end === 'a' ? a : b;
+                  return (
+                    <circle
+                      key={end}
+                      className="fb-wire-end"
+                      cx={p.x}
+                      cy={p.y}
+                      r={sel || dragging === end ? 5 : 7}
+                      fill={sel || dragging === end ? ACCENT : 'transparent'}
+                      stroke={sel || dragging === end ? INK : 'none'}
+                      strokeWidth="1.4"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        downEnd.current = { wire: w.id, end };
+                        onDown(e as unknown as RPointerEvent<SVGSVGElement>);
+                      }}
+                    />
+                  );
+                })}
             </g>
           );
         })}
