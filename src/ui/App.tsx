@@ -5,7 +5,7 @@ import { Inspector } from './Inspector';
 import { Palette } from './Palette';
 import { useStore } from './store';
 import { Timing } from './Timing';
-import { FloatingSetting, Logo, PowerPill, RunControls, ToolSwitch, UndoRedo, WireStyleSwitch } from './TopBar';
+import { FloatingSetting, Logo, PowerPill, RunControls, SettingsMenu, ToolSwitch, UndoRedo, WireColorTray, WireStyleSwitch } from './TopBar';
 
 function useNarrow() {
   const q = '(max-width: 820px)';
@@ -46,7 +46,7 @@ function DesktopLayout() {
         </div>
         <div className="fb-top-right">
           <UndoRedo />
-          <FloatingSetting />
+          <SettingsMenu />
           <PowerPill />
         </div>
       </header>
@@ -57,6 +57,7 @@ function DesktopLayout() {
         <main className="fb-work">
           <section className="fb-bench" aria-label="Bench">
             <BoardView />
+            <WireColorTray />
             <Legend />
           </section>
           <section className="fb-analyser" aria-label="Timing">
@@ -110,6 +111,7 @@ function PhoneLayout() {
       </header>
       <section className="fb-bench" aria-label="Bench">
         <BoardView />
+        <WireColorTray />
         {tool.kind === 'place' && (
           <div className="fb-toast">
             Placing <b>{tool.type}</b>. Tap the board.

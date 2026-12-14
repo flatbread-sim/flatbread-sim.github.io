@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { stepClock } from './Inspector';
 import { useStore, WIRE_COLORS, type WireStyle } from './store';
 
@@ -74,7 +75,6 @@ export function PowerPill() {
 
 export function ToolSwitch() {
   const tool = useStore((s) => s.tool);
-  const wireColor = useStore((s) => s.wireColor);
   const st = useStore.getState();
   return (
     <div className="fb-group">
@@ -92,13 +92,6 @@ export function ToolSwitch() {
           Wire
         </button>
       </div>
-      {tool.kind === 'wire' && (
-        <div className="fb-swatches inline" role="radiogroup" aria-label="New wire colour">
-          {WIRE_COLORS.map((c) => (
-            <button key={c} role="radio" aria-checked={wireColor === c} aria-label={c} className={`fb-swatch c-${c}${wireColor === c ? ' on' : ''}`} onClick={() => st.setPref('wireColor', c)} />
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -129,6 +122,26 @@ export function FloatingSetting() {
   );
 }
 
+/** Settings that are set once and left alone live behind a gear, not on the bar. */
+export function SettingsMenu() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="fb-menu-wrap">
+      <button className={`fb-btn icon${open ? ' on' : ''}`} aria-label="Settings" aria-expanded={open} onClick={() => setOpen(!open)}>
+        ⚙
+      </button>
+      {open && (
+        <div className="fb-menu" role="dialog" aria-label="Settings">
+          <FloatingSetting />
+          <button className="fb-btn" onClick={() => { useStore.getState().reset(); setOpen(false); }}>
+            Start over with the example
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function UndoRedo() {
   const canUndo = useStore((s) => s.past.length > 0);
   const canRedo = useStore((s) => s.future.length > 0);
@@ -141,6 +154,20 @@ export function UndoRedo() {
       <button className="fb-btn icon" disabled={!canRedo} onClick={st.redo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)">
         ↷
       </button>
+    </div>
+  );
+}
+
+/** Shown on the bench while the Wire tool is on: the colour for the next jumper. */
+export function WireColorTray() {
+  const tool = useStore((s) => s.tool);
+  const wireColor = useStore((s) => s.wireColor);
+  if (tool.kind !== 'wire') return null;
+  return (
+    <div className="fb-tray" role="radiogroup" aria-label="New wire colour">
+      {WIRE_COLORS.map((c) => (
+        <button key={c} role="radio" aria-checked={wireColor === c} aria-label={c} className={`fb-swatch c-${c}${wireColor === c ? ' on' : ''}`} onClick={() => useStore.getState().setPref('wireColor', c)} />
+      ))}
     </div>
   );
 }
