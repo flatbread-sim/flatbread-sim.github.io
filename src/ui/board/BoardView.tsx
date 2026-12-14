@@ -510,7 +510,7 @@ export function BoardView() {
 function BoardHandle({ board, many, selected, onGrab }: { board: Board; many: boolean; selected: boolean; onGrab: () => void }) {
   const st = useStore.getState();
   const name = board.name ?? (isStrip(board) ? 'Power strip' : 'Board');
-  const w = 150;
+  const w = Math.max(110, 34 + name.length * 6.1);
   const stop = (e: RPointerEvent) => e.stopPropagation();
   return (
     <g className="fb-board-tab" transform="translate(16 -22)">

@@ -231,3 +231,6 @@ button:disabled { opacity: 0.4; cursor: default; }
   --chipbg: #232629; --menu: #26292c; --cell: #2c3033; --segon: #33373b; --bench: #17191b; --benchdot: #2a2e31;
   --soft: #d3d9d7; --input: #151719; --hibg: #1d4a3d; --strip: #8fe8c9; --accentbg: #3a2522; --accentline: #7a3c35;
 }
+.fb-name { width: 100%; margin: 0 0 4px; padding: 2px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 17px; font-weight: 700; }
+.fb-name:hover { border-color: var(--line2); }
+.fb-name:focus { outline: none; border-color: var(--amber); background: var(--input); }

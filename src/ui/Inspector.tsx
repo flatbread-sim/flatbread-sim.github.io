@@ -85,7 +85,18 @@ export function Inspector() {
       const turn = () => st.edit((c) => ({ ...c, boards: c.boards.map((x) => (x.id === b.id ? { ...x, rot: ((x.rot ?? 0) + 90) % 360 } : x)) }));
       body = (
         <>
-          <h2>{b.name ?? (strip ? 'Power strip' : 'Board')}</h2>
+          <input
+            key={b.id}
+            className="fb-name"
+            aria-label="Board name"
+            maxLength={28}
+            defaultValue={b.name ?? (strip ? 'Power strip' : 'Board')}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            onBlur={(e) => {
+              const name = e.currentTarget.value.trim();
+              if (name && name !== b.name) st.edit((c) => ({ ...c, boards: c.boards.map((x) => (x.id === b.id ? { ...x, name } : x)) }));
+            }}
+          />
           <p className="fb-dim">
             {strip
               ? 'Two long rails. Use it for extra power, or turn it on its side as a hard bus.'
