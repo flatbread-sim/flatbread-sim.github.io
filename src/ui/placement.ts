@@ -1,9 +1,9 @@
-import { dipHoles } from '../board/place';
+import { dipHoles, rowPairs } from '../board/place';
 import type { HoleId } from '../board/breadboard';
 import type { Circuit, PartInstance } from '../engine/circuit';
 import type { PartDef } from '../parts/types';
-import { COLUMNS } from '../board/breadboard';
-import { boardOf, localHoleXY, nearestHole, partPos, PITCH, toBench, toLocal, type Pt } from './board/geometry';
+import { COLUMNS, parseHole } from '../board/breadboard';
+import { boardOf, localHoleXY, nearestHole, partPos, PITCH, ROW_Y, toBench, toLocal, type Pt } from './board/geometry';
 import { occupancy } from './store';
 
 /** The next free friendly id: u1, u2… for chips, d1… for LEDs. */
@@ -27,13 +27,20 @@ export interface Candidate {
 
 const free = (holes: HoleId[], occ: Map<HoleId, string>, self?: string) => holes.every((h) => !occ.has(h) || occ.get(h) === self);
 
+const pairMid = (r: readonly [string, string]) => (ROW_Y[r[0]] + ROW_Y[r[1]]) / 2;
+const nearestPair = (pairs: ReadonlyArray<readonly [string, string]>, y: number) =>
+  pairs.reduce((best, r) => (Math.abs(pairMid(r) - y) < Math.abs(pairMid(best) - y) ? r : best), pairs[0]);
+
 /** A DIP part straddling the channel, centred under the pointer. */
 export function dipCandidate(def: PartDef, board: string, pt: Pt, circuit: Circuit, id = nextId(def.type.startsWith('dip') ? 'sw' : 'u', circuit), props?: Record<string, unknown>): Candidate {
   const half = def.package.kind === 'dip' ? def.package.pins / 2 : 0;
   const local = toLocal(boardOf(board), pt);
   const col = Math.round((local.x - 40) / PITCH) + 1 - Math.floor((half - 1) / 2);
   const clamped = Math.max(1, Math.min(COLUMNS - half + 1, col));
-  const part: PartInstance = { id, type: def.type, pins: dipHoles(def, board, clamped), props };
+  // Parts that may sit higher or lower take the row pair whose middle is nearest the pointer.
+  const pairs = rowPairs(def);
+  const rows = nearestPair(pairs, local.y);
+  const part: PartInstance = { id, type: def.type, pins: dipHoles(def, board, clamped, rows), props };
   return { part, ok: free(Object.values(part.pins), occupancy(circuit), id) };
 }
 
@@ -61,6 +68,21 @@ export function movedCandidate(def: PartDef, orig: PartInstance, d: Pt, circuit:
   if (placeKind(def) === 'module') {
     const at = partPos(orig);
     return { part: { ...orig, props: { ...orig.props, pos: { x: Math.round(at.x + d.x), y: Math.round(at.y + d.y) } } }, ok: true };
+  }
+  const pairs = rowPairs(def);
+  const p1 = parseHole(orig.pins[def.pins[0]?.name]);
+  if (def.package.kind === 'dip' && pairs.length > 1 && p1.kind === 'terminal') {
+    // Displays may also slide up or down the board: re-seat on the row pair nearest the drag.
+    const board = boardOf(p1.board);
+    const o = toLocal(board, { x: 0, y: 0 });
+    const dl = toLocal(board, d);
+    const half = def.package.pins / 2;
+    const col = Math.max(1, Math.min(COLUMNS - half + 1, p1.col + Math.round((dl.x - o.x) / PITCH)));
+    const last = parseHole(orig.pins[def.pins[def.package.pins - 1].name]);
+    const y0 = last.kind === 'terminal' ? (ROW_Y[p1.row] + ROW_Y[last.row]) / 2 : 161;
+    const rows = nearestPair(pairs, y0 + dl.y - o.y);
+    const part = { ...orig, pins: dipHoles(def, p1.board, col, rows) };
+    return { part, ok: free(Object.values(part.pins), occupancy(circuit), orig.id) };
   }
   const pins: Record<string, HoleId> = {};
   let ok = true;
