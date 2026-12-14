@@ -25,6 +25,10 @@
   --hibg: #163a28;
   --strip: #a6d9bc;
   --accentbg: #2a2212;
+  --danger: #ff8a7d;
+  --dangerbg: #3d1a16;
+  --dangerline: #4a2420;
+  --flbg: #2a2342;
   --accentline: #5a4a2c;
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 13px;
@@ -92,8 +96,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fb-val { display: inline-block; min-width: 40px; padding: 2px 6px; border-radius: 5px; font: 600 10.5px 'JetBrains Mono', ui-monospace, monospace; text-align: center; }
 .fb-val.v1 { background: var(--hibg); color: var(--hi); }
 .fb-val.v0 { background: var(--cell); color: #aab1bb; }
-.fb-val.vZ { background: #2a2342; color: var(--fl); }
-.fb-val.vX { background: #3d1a16; color: #ff8a7d; }
+.fb-val.vZ { background: var(--flbg); color: var(--fl); }
+.fb-val.vX { background: var(--dangerbg); color: var(--danger); }
 .fb-mini { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line2); background: var(--panel2); font-size: 13px; line-height: 1; padding: 0; color: var(--dim); }
 
 .fb-palette { padding: 12px 8px 20px; }
@@ -115,7 +119,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fb-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--dim); }
 .fb-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .fb-actions button { height: 32px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--line2); background: var(--panel2); font-size: 12.5px; }
-.fb-actions button.danger { color: #ff8a7d; border-color: #4a2420; }
+.fb-actions button.danger { color: var(--danger); border-color: var(--dangerline); }
 .fb-pins { width: 100%; border-collapse: collapse; font-size: 12px; }
 .fb-pins td { padding: 3px 4px; border-bottom: 1px solid #1f2328; }
 .fb-pins td.bar { text-decoration: overline; }
@@ -173,8 +177,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fb-bit b { font-size: 14px; }
 .fb-bit span { font-size: 9px; color: var(--faint); }
 .fb-bit.v1 { background: var(--hibg); color: var(--hi); }
-.fb-bit.vZ { background: #2a2342; color: var(--fl); }
-.fb-bit.vX { background: #3d1a16; color: #ff8a7d; }
+.fb-bit.vZ { background: var(--flbg); color: var(--fl); }
+.fb-bit.vX { background: var(--dangerbg); color: var(--danger); }
 .fb-xcvr { display: flex; flex-direction: column; gap: 6px; }
 .fb-arrow { font-size: 12.5px; font-weight: 600; color: var(--amber); }
 .fb-arrow.off { color: var(--faint); }
@@ -215,9 +219,10 @@ button:disabled { opacity: 0.4; cursor: default; }
 /* Day: warm paper and dark ink. The board keeps its own colours. */
 :root[data-theme='day'] {
   --bg: #f3efe6; --panel: #fbf8f1; --panel2: #f4efe4; --well: #ece6d8; --line: #ddd5c4; --line2: #cfc6b2;
-  --text: #211e1b; --dim: #5f5a52; --faint: #8c8577; --amber: #c97c00; --accent: #ffb703; --hi: #1f9d5c; --lo: #8a8f98;
+  --text: #211e1b; --dim: #5f5a52; --faint: #7d766a; --amber: #8f5600; --accent: #ffb703; --hi: #137a45; --lo: #6f747c; --fl: #5b3fc4;
+  --danger: #a8261b; --dangerbg: #f7dbd6; --dangerline: #dba79f; --flbg: #e7e0fa;
   --chipbg: #fbf8f1; --menu: #fffdf8; --cell: #e9e3d6; --segon: #ffffff; --bench: #e7e1d3; --benchdot: #d4ccba;
-  --soft: #3a3631; --input: #fffdf8; --hibg: #cdeedb; --accentbg: #fdecc4; --accentline: #e2b968;
+  --soft: #3a3631; --input: #fffdf8; --hibg: #d3efdf; --accentbg: #fdecc4; --accentline: #e2b968;
 }
 /* Mint: charcoal, coral and toothpaste green. */
 :root[data-theme='mint'] {

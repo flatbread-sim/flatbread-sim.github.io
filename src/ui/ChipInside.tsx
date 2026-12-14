@@ -20,7 +20,7 @@ const GATES: Record<string, Array<[string[], string, GateKind]>> = {
   '74LS04': [1, 2, 3, 4, 5, 6].map((n) => [[`${n}A`], `${n}Y`, 'not']),
 };
 
-const COLOR: Record<Logic, string> = { '1': 'var(--hi)', '0': '#6B727C', Z: '#A78BFA', X: '#FF8A7D' };
+const COLOR: Record<Logic, string> = { '1': 'var(--hi)', '0': '#6B727C', Z: 'var(--fl)', X: 'var(--danger)' };
 const INK = '#E6E8EB';
 
 export function ChipInside({ partId, type, pinNumber }: { partId: string; type: string; pinNumber: (pin: string) => number }) {
