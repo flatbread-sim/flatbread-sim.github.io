@@ -1,5 +1,5 @@
 import { boardBounds, setLayout } from './board/geometry';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { stepClock } from './Inspector';
 import { useStore, WIRE_COLORS, type WireStyle } from './store';
 
@@ -160,8 +160,25 @@ export function WiresFollowSetting() {
 /** Settings that are set once and left alone live behind a gear, not on the bar. */
 export function SettingsMenu() {
   const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  // Close on a click or tap anywhere else, on focus moving out, or on Escape.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('focusin', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('focusin', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
   return (
-    <div className="fb-menu-wrap">
+    <div className="fb-menu-wrap" ref={wrap}>
       <button className={`fb-btn icon${open ? ' on' : ''}`} aria-label="Settings" aria-expanded={open} onClick={() => setOpen(!open)}>
         ⚙
       </button>
