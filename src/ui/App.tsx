@@ -1,187 +1,167 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Logic } from '../engine/logic';
-import { Simulator, type FloatingPolicy } from '../engine/simulator';
-import { createRegistry } from '../parts/registry';
-import { counterDemo } from './demo';
+import { useEffect, useState } from 'react';
+import { BoardView } from './board/BoardView';
+import { useSimLoop } from './frame';
+import { Inspector } from './Inspector';
+import { Palette } from './Palette';
+import { useStore } from './store';
+import { Timing } from './Timing';
+import { FloatingSetting, Logo, PowerPill, RunControls, ToolSwitch, UndoRedo, WireStyleSwitch } from './TopBar';
 
-const HISTORY = 48;
-const SIGNALS = ['CLK', 'QA', 'QB', 'QC', 'QD'] as const;
-
-/**
- * Engine preview: a 74LS161 counting real clock pulses, with LEDs and a
- * small timing trace. The illustrated board UI replaces this page next.
- */
-export function App() {
-  const sim = useMemo(() => new Simulator(counterDemo(), createRegistry()), []);
-  const [, setFrame] = useState(0);
-  const [hz, setHz] = useState(2);
-  const [running, setRunning] = useState(true);
-  const [plugged, setPlugged] = useState(true);
-  const [floating, setFloating] = useState<FloatingPolicy>('ttl');
-  const trace = useRef<Record<string, Logic[]>>(Object.fromEntries(SIGNALS.map((s) => [s, []])));
-  const pulse = useRef(0);
-
+function useNarrow() {
+  const q = '(max-width: 820px)';
+  const [narrow, setNarrow] = useState(() => window.matchMedia(q).matches);
   useEffect(() => {
-    let last = performance.now();
-    let sampleAt = 0;
-    let raf = 0;
-    const loop = (t: number) => {
-      const dt = Math.min(t - last, 100);
-      last = t;
-      sim.advance(dt * 1e6); // real time: 1 ms of wall clock is 1,000,000 ns of circuit time
-      sampleAt += dt;
-      const every = Math.max(20, 1000 / hz / 4);
-      if (sampleAt >= every) {
-        sampleAt = 0;
-        record();
-      }
-      setFrame((f) => f + 1);
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [sim, hz]);
+    const m = window.matchMedia(q);
+    const on = () => setNarrow(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return narrow;
+}
 
-  function record() {
-    for (const s of SIGNALS) {
-      const row = trace.current[s];
-      row.push(sim.pinValue('u1', s));
-      if (row.length > HISTORY) row.shift();
-    }
-  }
+export function App() {
+  useSimLoop();
+  return useNarrow() ? <PhoneLayout /> : <DesktopLayout />;
+}
 
-  const set = (id: string, patch: Record<string, unknown>) => sim.setProps(id, patch);
-  const value = ['QA', 'QB', 'QC', 'QD'].reduce((n, q, i) => (sim.pinValue('u1', q) === '1' ? n | (1 << i) : n), 0);
-  const powered = sim.isPowered('u1');
-  const warnings = sim.warnings();
-
+function Brand() {
   return (
-    <main className="fb">
+    <div className="fb-brand">
+      <Logo />
+      <span>flatbread</span>
+    </div>
+  );
+}
+
+function DesktopLayout() {
+  return (
+    <div className="fb-app">
       <header className="fb-top">
-        <div className="fb-brand">
-          <span className="fb-mark" aria-hidden />
-          Flatbread
+        <Brand />
+        <ToolSwitch />
+        <RunControls />
+        <div className="fb-group">
+          <span className="fb-label">Wires</span>
+          <WireStyleSwitch />
         </div>
-        <span className="fb-tag">engine preview</span>
+        <div className="fb-top-right">
+          <UndoRedo />
+          <FloatingSetting />
+          <PowerPill />
+        </div>
       </header>
+      <div className="fb-main">
+        <aside className="fb-side left" aria-label="Parts">
+          <Palette />
+        </aside>
+        <main className="fb-work">
+          <section className="fb-bench" aria-label="Bench">
+            <BoardView />
+            <Legend />
+          </section>
+          <section className="fb-analyser" aria-label="Timing">
+            <h3 className="fb-label">Timing</h3>
+            <Timing />
+          </section>
+        </main>
+        <aside className="fb-side right" aria-label="Inspector">
+          <Inspector />
+        </aside>
+      </div>
+    </div>
+  );
+}
 
-      <section className="fb-card">
-        <h1>A 74LS161 counting real clock pulses</h1>
-        <p className="fb-sub">
-          Charger on the rails, clock module into CLK, an LED and resistor on each output. Every value here comes from the
-          simulator: nets built from breadboard strips, 0/1/X/Z logic and datasheet delays. The illustrated board replaces
-          this page next.
-        </p>
+function Legend() {
+  return (
+    <div className="fb-legend" aria-hidden>
+      <span>
+        <i style={{ background: '#3DD68C' }} />
+        High
+      </span>
+      <span>
+        <i style={{ background: '#5C6370' }} />
+        Low
+      </span>
+      <span>
+        <i style={{ background: '#A78BFA' }} />
+        Floating
+      </span>
+    </div>
+  );
+}
 
-        <div className="fb-leds" role="img" aria-label={`Count ${powered ? value : 'off'}`}>
-          {[3, 2, 1, 0].map((i) => (
-            <div key={i} className="fb-led">
-              <svg viewBox="0 0 40 52" width="40" height="52" aria-hidden>
-                <path d="M8 22a12 12 0 0 1 24 0v18H8z" className={sim.partState(`led${i}`).lit ? 'lit' : ''} />
-                <rect x="5" y="40" width="30" height="5" rx="1.5" className="rim" />
-              </svg>
-              <span>Q{'ABCD'[i]}</span>
-            </div>
-          ))}
-          <div className="fb-count">
-            <b>{powered ? value.toString(2).padStart(4, '0') : '----'}</b>
-            <span>{powered ? `= ${value}` : 'no power'}</span>
+type Sheet = 'parts' | 'inspect' | 'timing' | 'settings';
+
+function PhoneLayout() {
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const selected = useStore((s) => s.selected);
+  const tool = useStore((s) => s.tool);
+  const st = useStore.getState();
+  const toggle = (s: Sheet) => setSheet((cur) => (cur === s ? null : s));
+  return (
+    <div className="fb-app phone">
+      <header className="fb-top">
+        <Brand />
+        <div className="fb-top-right">
+          <RunControls compact />
+          <PowerPill />
+        </div>
+      </header>
+      <section className="fb-bench" aria-label="Bench">
+        <BoardView />
+        {tool.kind === 'place' && (
+          <div className="fb-toast">
+            Placing <b>{tool.type}</b>. Tap the board.
+            <button onClick={() => st.setTool({ kind: 'select' })}>Done</button>
+          </div>
+        )}
+      </section>
+      {sheet && (
+        <div className="fb-sheet">
+          <div className="fb-sheet-tabs" role="tablist">
+            {(['parts', 'inspect', 'timing', 'settings'] as Sheet[]).map((s) => (
+              <button key={s} role="tab" aria-selected={sheet === s} className={sheet === s ? 'on' : ''} onClick={() => setSheet(s)}>
+                {s[0].toUpperCase() + s.slice(1)}
+              </button>
+            ))}
+            <button className="fb-sheet-close" aria-label="Close" onClick={() => setSheet(null)}>
+              ×
+            </button>
+          </div>
+          <div className="fb-sheet-body">
+            {sheet === 'parts' && <Palette onPicked={() => setSheet(null)} />}
+            {sheet === 'inspect' && <Inspector />}
+            {sheet === 'timing' && <Timing />}
+            {sheet === 'settings' && (
+              <div className="fb-settings">
+                <span className="fb-label">Wires</span>
+                <WireStyleSwitch />
+                <FloatingSetting />
+                <button className="fb-btn" onClick={() => st.reset()}>
+                  Start over with the example
+                </button>
+              </div>
+            )}
           </div>
         </div>
-
-        <div className="fb-controls">
-          <button
-            className={plugged ? 'on' : ''}
-            onClick={() => {
-              set('psu', { plugged: !plugged });
-              setPlugged(!plugged);
-            }}
-          >
-            {plugged ? 'Unplug charger' : 'Plug in charger'}
-          </button>
-          <button
-            onClick={() => {
-              set('clk', { running: !running });
-              setRunning(!running);
-            }}
-          >
-            {running ? 'Pause clock' : 'Run clock'}
-          </button>
-          <button
-            disabled={running}
-            onClick={() => {
-              set('clk', { pulse: ++pulse.current });
-              record();
-            }}
-          >
-            Step half-pulse
-          </button>
-          <label>
-            Speed
-            <select
-              value={hz}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                set('clk', { hz: v });
-                setHz(v);
-              }}
-            >
-              {[0.5, 1, 2, 4, 8].map((h) => (
-                <option key={h} value={h}>
-                  {h} Hz
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Floating inputs
-            <select
-              value={floating}
-              onChange={(e) => {
-                const v = e.target.value as FloatingPolicy;
-                sim.setFloatingPolicy(v);
-                setFloating(v);
-              }}
-            >
-              <option value="ttl">Read high (like real TTL)</option>
-              <option value="strict">Strict (show X)</option>
-            </select>
-          </label>
-        </div>
-
-        <svg className="fb-trace" viewBox={`0 0 ${HISTORY * 10 + 40} ${SIGNALS.length * 26}`} aria-label="Timing trace">
-          {SIGNALS.map((s, r) => {
-            const y = r * 26 + 6;
-            const pts = trace.current[s];
-            let d = '';
-            pts.forEach((v, k) => {
-              const yy = v === '1' ? y : v === '0' ? y + 14 : y + 7;
-              d += `${k === 0 ? 'M' : 'L'}${40 + k * 10} ${yy} L${50 + k * 10} ${yy} `;
-            });
-            return (
-              <g key={s}>
-                <text x="0" y={y + 12}>
-                  {s}
-                </text>
-                <path d={d} className={s === 'CLK' ? 'clk' : ''} />
-              </g>
-            );
-          })}
-        </svg>
-
-        <ul className="fb-warn">
-          {warnings.length === 0 && <li className="ok">No warnings</li>}
-          {warnings.map((w, k) => (
-            <li key={k}>
-              {w.kind === 'unpowered' && `${w.partId} has no power`}
-              {w.kind === 'floating' && `${w.partId} pin ${w.pin} is floating`}
-              {w.kind === 'conflict' && `Bus conflict on ${w.holes.length} holes`}
-              {w.kind === 'oscillation' && 'The circuit is oscillating'}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <footer className="fb-foot">Digital only · 74LS series · runs in your browser</footer>
-    </main>
+      )}
+      <nav className="fb-toolrow" aria-label="Tools">
+        <ToolSwitch />
+        <button className={`fb-btn${sheet === 'parts' ? ' on' : ''}`} onClick={() => toggle('parts')}>
+          Parts
+        </button>
+        <button className={`fb-btn${sheet === 'inspect' ? ' on' : ''}${selected ? ' dot' : ''}`} onClick={() => toggle('inspect')}>
+          Inspect
+        </button>
+        <button className={`fb-btn${sheet === 'timing' ? ' on' : ''}`} onClick={() => toggle('timing')}>
+          Timing
+        </button>
+        <button className={`fb-btn icon${sheet === 'settings' ? ' on' : ''}`} aria-label="Settings" onClick={() => toggle('settings')}>
+          ⚙
+        </button>
+        <UndoRedo />
+      </nav>
+    </div>
   );
 }

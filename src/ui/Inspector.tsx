@@ -1,0 +1,216 @@
+import type { HoleId } from '../board/breadboard';
+import type { Logic } from '../engine/logic';
+import type { Warning } from '../engine/simulator';
+import { useFrame } from './frame';
+import { registry, sim, useStore, WIRE_COLORS } from './store';
+
+const VALUE_LABEL: Record<Logic, string> = { '1': 'HIGH', '0': 'LOW', Z: 'FLOAT', X: 'X' };
+
+export function Value({ v }: { v: Logic }) {
+  return <span className={`fb-val v${v}`}>{VALUE_LABEL[v]}</span>;
+}
+
+const pinNumberOf = (i: number) => i + 1;
+
+export function Inspector() {
+  useFrame((s) => s.n);
+  const selected = useStore((s) => s.selected);
+  const circuit = useStore((s) => s.circuit);
+  const st = useStore.getState();
+
+  const del = (id: string) => {
+    st.edit((c) => ({ ...c, parts: c.parts.filter((p) => p.id !== id), wires: c.wires.filter((w) => w.id !== id && !w.a.startsWith(`${id}.`) && !w.b.startsWith(`${id}.`)) }));
+    st.select(null);
+  };
+
+  let body: React.JSX.Element;
+  if (selected?.kind === 'wire') {
+    const w = circuit.wires.find((x) => x.id === selected.id);
+    if (!w) body = <Empty />;
+    else
+      body = (
+        <>
+          <h2>Jumper wire</h2>
+          <p className="fb-dim mono">
+            {w.a} → {w.b}
+          </p>
+          <div className="fb-row">
+            Net value <Value v={sim.holeValue(w.a)} />
+          </div>
+          <div className="fb-swatches" role="radiogroup" aria-label="Wire colour">
+            {WIRE_COLORS.map((c) => (
+              <button
+                key={c}
+                role="radio"
+                aria-checked={w.color === c}
+                aria-label={c}
+                className={`fb-swatch c-${c}${w.color === c ? ' on' : ''}`}
+                onClick={() => st.edit((cc) => ({ ...cc, wires: cc.wires.map((x) => (x.id === w.id ? { ...x, color: c } : x)) }))}
+              />
+            ))}
+          </div>
+          <div className="fb-actions">
+            <button onClick={() => st.addProbe(w.a, shortHole(w.a))}>Add to timing</button>
+            <button className="danger" onClick={() => del(w.id)}>
+              Remove wire
+            </button>
+          </div>
+        </>
+      );
+  } else if (selected?.kind === 'part') {
+    const part = circuit.parts.find((p) => p.id === selected.id);
+    const def = part && registry.get(part.type);
+    if (!part || !def) body = <Empty />;
+    else {
+      const supplied = def.pins.some((p) => p.dir === 'vcc');
+      body = (
+        <>
+          <h2 className={def.package.kind === 'dip' && def.category !== 'input' ? 'mono' : ''}>{def.package.kind === 'dip' && def.category !== 'input' ? def.type : def.title}</h2>
+          <p className="fb-dim">{def.package.kind === 'dip' && def.category !== 'input' ? `${def.title}. ${def.description}` : def.description}</p>
+          {supplied && (
+            <div className="fb-row">
+              Power {sim.isPowered(part.id) ? <span className="fb-val v1">ON</span> : <span className="fb-val vX">NO POWER</span>}
+            </div>
+          )}
+          {part.type === 'clock' && <ClockControls id={part.id} props={part.props ?? {}} />}
+          {part.type === 'led' && (
+            <>
+              <div className="fb-row">
+                Lit <Value v={sim.partState(part.id).lit ? '1' : '0'} />
+              </div>
+              <div className="fb-swatches" aria-label="LED colour">
+                {['red', 'green', 'yellow', 'blue', 'white'].map((c) => (
+                  <button key={c} aria-label={c} className={`fb-swatch c-${c}${part.props?.color === c ? ' on' : ''}`} onClick={() => st.setProps(part.id, { color: c })} />
+                ))}
+              </div>
+            </>
+          )}
+          {(def.package.kind === 'dip' || def.pins.length > 1) && part.type !== 'charger' && (
+            <table className="fb-pins">
+              <tbody>
+                {def.pins.map((pin, i) => {
+                  const h = part.pins[pin.name] as HoleId;
+                  return (
+                    <tr key={pin.name}>
+                      <td className="mono dim">{def.package.kind === 'dip' ? pinNumberOf(i) : ''}</td>
+                      <td className={`mono${pin.activeLow ? ' bar' : ''}`}>{pin.name}</td>
+                      <td className="dim">{pin.dir === 'vcc' || pin.dir === 'gnd' ? 'supply' : pin.dir}</td>
+                      <td>
+                        <Value v={sim.pinValue(part.id, pin.name)} />
+                      </td>
+                      <td>
+                        <button className="fb-mini" title="Add to timing" onClick={() => st.addProbe(h, `${part.id}.${pin.name}`)}>
+                          ∿
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+          {def.pins.length === 1 && (
+            <div className="fb-row">
+              Output <Value v={sim.pinValue(part.id, def.pins[0].name)} />
+              <button className="fb-mini" title="Add to timing" onClick={() => st.addProbe(part.pins[def.pins[0].name], part.id)}>
+                ∿
+              </button>
+            </div>
+          )}
+          {part.type === 'charger' ? (
+            <div className="fb-actions">
+              <button onClick={() => st.setProps(part.id, { plugged: part.props?.plugged === false })}>{part.props?.plugged === false ? 'Plug in' : 'Unplug'}</button>
+            </div>
+          ) : (
+            <div className="fb-actions">
+              <button className="danger" onClick={() => del(part.id)}>
+                Remove
+              </button>
+            </div>
+          )}
+        </>
+      );
+    }
+  } else body = <Empty />;
+
+  return (
+    <div className="fb-inspector">
+      {body}
+      <Warnings list={sim.warnings()} />
+    </div>
+  );
+}
+
+function Empty() {
+  const tool = useStore((s) => s.tool);
+  const circuit = useStore((s) => s.circuit);
+  return (
+    <>
+      <h2>Bench</h2>
+      <p className="fb-dim">
+        {tool.kind === 'wire'
+          ? 'Tap a hole, then another, to run a jumper. Tap the first hole again to cancel.'
+          : tool.kind === 'place'
+            ? 'Tap the board to place the part. Press Esc or pick Select when you are done.'
+            : 'Tap a part or wire to inspect it. Drag a part to move it. Drag the bench to pan; pinch or scroll to zoom.'}
+      </p>
+      <div className="fb-row">
+        Parts <b className="mono">{circuit.parts.length}</b>
+      </div>
+      <div className="fb-row">
+        Wires <b className="mono">{circuit.wires.length}</b>
+      </div>
+    </>
+  );
+}
+
+function ClockControls({ id, props }: { id: string; props: Record<string, unknown> }) {
+  const st = useStore.getState();
+  const running = props.running !== false;
+  return (
+    <>
+      <div className="fb-seg" role="group" aria-label="Clock speed">
+        {[0.5, 1, 2, 4, 8].map((hz) => (
+          <button key={hz} className={Number(props.hz ?? 1) === hz ? 'on' : ''} onClick={() => st.setProps(id, { hz })}>
+            {hz} Hz
+          </button>
+        ))}
+      </div>
+      <div className="fb-actions">
+        <button onClick={() => st.setProps(id, { running: !running })}>{running ? 'Pause' : 'Run'}</button>
+        <button disabled={running} onClick={() => stepClock(id)}>
+          Step
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** One full pulse: up now, down a moment later. */
+export function stepClock(id: string) {
+  const st = useStore.getState();
+  const part = st.circuit.parts.find((p) => p.id === id);
+  if (!part) return;
+  const n = Number(part.props?.pulse ?? 0);
+  st.setProps(id, { pulse: n + 1 });
+  setTimeout(() => st.setProps(id, { pulse: n + 2 }), 120);
+}
+
+function Warnings({ list }: { list: Warning[] }) {
+  if (!list.length) return <p className="fb-ok">No warnings</p>;
+  return (
+    <ul className="fb-warnings">
+      {list.slice(0, 12).map((w, i) => (
+        <li key={i}>
+          {w.kind === 'unpowered' && `${w.partId.toUpperCase()} has no power: check VCC and GND`}
+          {w.kind === 'floating' && `${w.partId.toUpperCase()} pin ${w.pin} is floating`}
+          {w.kind === 'conflict' && `Bus conflict: two outputs fight at ${shortHole(w.holes[0])}`}
+          {w.kind === 'oscillation' && 'The circuit is oscillating'}
+        </li>
+      ))}
+      {list.length > 12 && <li>…and {list.length - 12} more</li>}
+    </ul>
+  );
+}
+
+export const shortHole = (h: HoleId) => h.replace(/^b1\./, '');

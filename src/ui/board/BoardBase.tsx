@@ -1,0 +1,80 @@
+import { memo } from 'react';
+import { BOARD_H, BOARD_W } from './geometry';
+
+const INK = '#211E1B';
+const COL_NUMBERS = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
+
+/**
+ * The illustrated breadboard: a flat ivory slab with an ink outline, the
+ * centre channel, red and blue rail stripes, faint strip lines showing which
+ * holes are joined, and row and column labels. Drawn once; never changes.
+ */
+export const BoardBase = memo(function BoardBase({ showStrips = true }: { showStrips?: boolean }) {
+  return (
+    <g className="fb-board" aria-hidden>
+      <defs>
+        <pattern id="fbHoles" x="33" y="77" width="14" height="14" patternUnits="userSpaceOnUse">
+          <circle cx="7" cy="7" r="3" fill="#3A332C" />
+        </pattern>
+        <pattern id="fbStrips" x="33" y="77" width="14" height="70" patternUnits="userSpaceOnUse">
+          <rect x="6" y="7" width="2" height="56" rx="1" fill="#A6D9BC" />
+        </pattern>
+        <pattern id="fbRail" x="47" y="19" width="84" height="14" patternUnits="userSpaceOnUse">
+          {[7, 21, 35, 49, 63].map((cx) => (
+            <circle key={cx} cx={cx} cy="7" r="3" fill="#3A332C" />
+          ))}
+        </pattern>
+        <pattern id="fbRailB" x="47" y="275" width="84" height="14" patternUnits="userSpaceOnUse">
+          {[7, 21, 35, 49, 63].map((cx) => (
+            <circle key={cx} cx={cx} cy="7" r="3" fill="#3A332C" />
+          ))}
+        </pattern>
+        <pattern id="fbLegs" x="33" y="0" width="14" height="10" patternUnits="userSpaceOnUse">
+          <rect x="4.5" y="0.5" width="5" height="9" rx="1" fill="#CDD1D7" stroke={INK} strokeWidth="0.9" />
+        </pattern>
+      </defs>
+      <rect x="7" y="9" width={BOARD_W} height={BOARD_H} rx="14" fill="#000" fillOpacity="0.32" />
+      <rect x="0" y="0" width={BOARD_W} height={BOARD_H} rx="14" fill="#F6EEDC" stroke={INK} strokeWidth="2" />
+      <rect x="8" y="152" width="932" height="18" rx="4" fill="#E8DCC2" />
+      <line x1="40" y1="12" x2="908" y2="12" stroke="#E5483B" strokeWidth="2.4" strokeLinecap="round" />
+      <line x1="40" y1="54" x2="908" y2="54" stroke="#3D7BE0" strokeWidth="2.4" strokeLinecap="round" />
+      <line x1="40" y1="268" x2="908" y2="268" stroke="#3D7BE0" strokeWidth="2.4" strokeLinecap="round" />
+      <line x1="40" y1="310" x2="908" y2="310" stroke="#E5483B" strokeWidth="2.4" strokeLinecap="round" />
+      {showStrips && (
+        <g>
+          <rect x="33" y="77" width="882" height="70" fill="url(#fbStrips)" />
+          <rect x="33" y="175" width="882" height="70" fill="url(#fbStrips)" />
+          <line x1="54" y1="26" x2="866" y2="26" stroke="#F2B9B2" strokeWidth="2" />
+          <line x1="54" y1="40" x2="866" y2="40" stroke="#B3CBEF" strokeWidth="2" />
+          <line x1="54" y1="282" x2="866" y2="282" stroke="#B3CBEF" strokeWidth="2" />
+          <line x1="54" y1="296" x2="866" y2="296" stroke="#F2B9B2" strokeWidth="2" />
+        </g>
+      )}
+      <rect x="47" y="19" width="840" height="28" fill="url(#fbRail)" />
+      <rect x="47" y="275" width="840" height="28" fill="url(#fbRailB)" />
+      <rect x="33" y="77" width="882" height="70" fill="url(#fbHoles)" />
+      <rect x="33" y="175" width="882" height="70" fill="url(#fbHoles)" />
+      <g fontSize="8.5" fontWeight="600" fill="#8C8070" textAnchor="middle" className="fb-mono">
+        {[20, 928].map((x) => (
+          <g key={x}>
+            <text x={x} y="30" fill="#E5483B" fontSize="12">+</text>
+            <text x={x} y="44" fill="#3D7BE0" fontSize="12">−</text>
+            <text x={x} y="286" fill="#3D7BE0" fontSize="12">−</text>
+            <text x={x} y="300" fill="#E5483B" fontSize="12">+</text>
+            {'jihgfedcba'.split('').map((r, i) => (
+              <text key={r} x={x} y={(i < 5 ? 87 : 115) + i * 14}>
+                {r}
+              </text>
+            ))}
+          </g>
+        ))}
+        {COL_NUMBERS.map((c) => (
+          <g key={c}>
+            <text x={40 + 14 * (c - 1)} y="70">{c}</text>
+            <text x={40 + 14 * (c - 1)} y="258">{c}</text>
+          </g>
+        ))}
+      </g>
+    </g>
+  );
+});
