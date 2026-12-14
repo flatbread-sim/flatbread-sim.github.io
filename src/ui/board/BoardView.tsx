@@ -315,6 +315,12 @@ export function BoardView() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, select, textarea')) return;
       const st = useStore.getState();
+      // S and W switch tools: plain keys, no modifiers.
+      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === 's') return st.setTool({ kind: 'select' });
+        if (k === 'w') return st.setTool({ kind: 'wire' });
+      }
       if (e.key === 'Escape') {
         st.setTool({ kind: 'select' });
         st.select(null);
