@@ -18,7 +18,7 @@ export const charger: PartDef = {
   delayNs: 0,
   evaluate({ props }) {
     const on = props.plugged !== false;
-    return { outputs: { '+': on ? '1' : 'Z', '-': on ? '0' : 'Z' } };
+    return { outputs: { '+': on ? '1' : 'Z', '-': on ? '0' : 'Z' }, strength: { '+': 'supply', '-': 'supply' } };
   },
 };
 

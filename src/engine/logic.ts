@@ -7,8 +7,12 @@
  */
 export type Logic = '0' | '1' | 'X' | 'Z';
 
-/** A driver's strength: a chip output is strong, a pull resistor is weak. */
-export type Strength = 'strong' | 'weak';
+/**
+ * A driver's strength. The power supply beats any chip output (a 74LS output
+ * tied to +5 V cannot pull the rail down), a chip output beats a pull
+ * resistor.
+ */
+export type Strength = 'supply' | 'strong' | 'weak';
 
 export interface Drive {
   value: Logic;

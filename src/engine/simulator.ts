@@ -15,11 +15,19 @@ export interface SimOptions {
   floating?: FloatingPolicy;
   /** Events allowed at one instant before the circuit is called oscillating. */
   maxEventsPerInstant?: number;
+  /**
+   * Events processed in one runUntil call at most. A circuit that rings every
+   * few nanoseconds would otherwise take millions of events per animation
+   * frame and freeze the page; past this budget the simulation falls behind
+   * real time instead, and reports an oscillation.
+   */
+  maxEventsPerCall?: number;
 }
 
 export type Warning =
   | { kind: 'floating'; partId: string; pin: string }
-  | { kind: 'conflict'; net: number; holes: HoleId[] }
+  /** Outputs fighting on one net. `short` means one of them is the power supply. */
+  | { kind: 'conflict'; net: number; holes: HoleId[]; short: boolean }
   | { kind: 'unpowered'; partId: string }
   | { kind: 'oscillation'; atNs: number };
 
@@ -29,6 +37,7 @@ interface Net {
   value: Logic;
   strong: Logic;
   conflict: boolean;
+  short: boolean;
   holes: Set<HoleId>;
 }
 
@@ -87,6 +96,7 @@ export class Simulator {
   private tokens = 0;
   private floating: FloatingPolicy;
   private maxEvents: number;
+  private maxPerCall: number;
 
   constructor(
     private circuit: Circuit,
@@ -95,6 +105,7 @@ export class Simulator {
   ) {
     this.floating = options.floating ?? 'ttl';
     this.maxEvents = options.maxEventsPerInstant ?? 20000;
+    this.maxPerCall = options.maxEventsPerCall ?? 100000;
     this.load(circuit, new Map());
   }
 
@@ -102,6 +113,7 @@ export class Simulator {
 
   private load(circuit: Circuit, keep: Map<string, LivePart>) {
     this.circuit = circuit;
+    this.oscillating = false;
     this.parts = circuit.parts.map((inst) => {
       const def = this.registry.get(inst.type);
       if (!def) throw new Error(`Unknown part type "${inst.type}" (${inst.id})`);
@@ -155,7 +167,7 @@ export class Simulator {
       if (n === undefined) {
         n = this.nets.length;
         rootToNet.set(root, n);
-        this.nets.push({ drivers: new Map(), readers: new Set(), value: 'Z', strong: 'Z', conflict: false, holes: new Set() });
+        this.nets.push({ drivers: new Map(), readers: new Set(), value: 'Z', strong: 'Z', conflict: false, short: false, holes: new Set() });
       }
       this.netOfStrip.set(strip, n);
       this.nets[n].holes.add(h);
@@ -182,15 +194,19 @@ export class Simulator {
   }
 
   private resolveNet(net: Net): boolean {
+    const supply: Logic[] = [];
     const strong: Logic[] = [];
     const weak: Logic[] = [];
-    for (const d of net.drivers.values()) (d.strength === 'strong' ? strong : weak).push(d.value);
-    const s = resolveValues(strong);
+    for (const d of net.drivers.values()) (d.strength === 'supply' ? supply : d.strength === 'strong' ? strong : weak).push(d.value);
+    const p = resolveValues(supply);
+    // The supply holds the net; chip outputs only decide it when no supply is on it.
+    const s = p !== 'Z' ? p : resolveValues(strong);
     const v = s !== 'Z' ? s : resolveValues(weak);
     const changed = s !== net.strong || v !== net.value;
     net.strong = s;
     net.value = v;
-    net.conflict = isConflict(strong);
+    net.short = isConflict(supply) || (p !== 'Z' && strong.some((x) => x !== 'Z' && x !== p));
+    net.conflict = net.short || isConflict(strong);
     return changed;
   }
 
@@ -209,7 +225,13 @@ export class Simulator {
   runUntil(t: number) {
     let instant = -1;
     let count = 0;
+    let budget = this.maxPerCall;
     while (!this.queue.empty && this.queue.peekTime()! <= t) {
+      if (--budget < 0) {
+        // Too busy to keep up: stop here and carry on from this point next call.
+        this.oscillating = true;
+        return;
+      }
       const { time, item } = this.queue.pop()!;
       this.now = time;
       if (time !== instant) {
@@ -398,7 +420,7 @@ export class Simulator {
       }
     });
     this.nets.forEach((net, n) => {
-      if (net.conflict) out.push({ kind: 'conflict', net: n, holes: [...net.holes] });
+      if (net.conflict) out.push({ kind: 'conflict', net: n, holes: [...net.holes], short: net.short });
     });
     if (this.oscillating) out.push({ kind: 'oscillation', atNs: this.now });
     return out;

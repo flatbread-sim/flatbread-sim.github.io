@@ -205,7 +205,8 @@ function Warnings({ list }: { list: Warning[] }) {
         <li key={i}>
           {w.kind === 'unpowered' && `${w.partId.toUpperCase()} has no power: check VCC and GND`}
           {w.kind === 'floating' && `${w.partId.toUpperCase()} pin ${w.pin} is floating`}
-          {w.kind === 'conflict' && `Bus conflict: two outputs fight at ${shortHole(w.holes[0])}`}
+          {w.kind === 'conflict' &&
+            (w.short ? `Short: an output is wired straight to a supply rail at ${shortHole(w.holes[0])}` : `Bus conflict: two outputs fight at ${shortHole(w.holes[0])}`)}
           {w.kind === 'oscillation' && 'The circuit is oscillating'}
         </li>
       ))}
