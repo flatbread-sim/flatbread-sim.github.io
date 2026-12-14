@@ -5,7 +5,8 @@ import { useFrame } from '../frame';
 import { dipCandidate, moduleCandidate, movedCandidate, placeKind, twoLegCandidate, type Candidate } from '../placement';
 import { addPart, addWire, occupancy, registry, sim, updatePart, useStore } from '../store';
 import { BoardBase } from './BoardBase';
-import { holeXY, JACKS, nearestHole, partPos, type Pt } from './geometry';
+import { stripKey } from '../../board/breadboard';
+import { boardHoles, holeXY, JACKS, nearestHole, partPos, type Pt } from './geometry';
 import { ACCENT, INK, viewFor } from './Parts';
 import { seedOf, WIRE_PAINT, wirePath } from './wirePath';
 
@@ -41,6 +42,8 @@ export function BoardView() {
   const downPart = useRef<PartInstance | null>(null);
   const downEnd = useRef<WireEnd | null>(null);
   const [dragEnd, setDragEnd] = useState<WireEnd | null>(null);
+  const [hoverWire, setHoverWire] = useState<string | null>(null);
+  const hoverHole = useStore((s) => s.hoverHole);
   const touches = useRef(new Map<number, Pt>());
   const pinch = useRef<{ dist: number; view: typeof HOME; mid: Pt } | null>(null);
 
@@ -124,6 +127,33 @@ export function BoardView() {
   };
 
   const occ = useMemo(() => occupancy(circuit), [circuit]);
+
+  // Net highlight: everything joined to the hole or wire under the pointer.
+  const anchor = hoverWire ? (circuit.wires.find((w) => w.id === hoverWire)?.a ?? null) : hoverHole;
+  // Which part leg sits in each hole, for the hover label.
+  const legs = useMemo(() => {
+    const m = new Map<HoleId, string>();
+    for (const p of circuit.parts) {
+      const def = registry.get(p.type);
+      if (!def || p.type === 'charger') continue;
+      def.pins.forEach((pin, i) => {
+        const h = p.pins[pin.name];
+        if (!h) return;
+        const num = def.package.kind === 'dip' ? ` · pin ${i + 1}` : '';
+        const name = pin.activeLow ? [...pin.name].map((c) => c + '\u0305').join('') : pin.name; // overbar for active-low
+        m.set(h, `${p.id.toUpperCase()} ${name}${num}`);
+      });
+    }
+    return m;
+  }, [circuit]);
+  const allHoles = useMemo(() => boardHoles(BOARD).map((h) => h.id), []);
+  const lit = useMemo(() => {
+    if (!anchor) return null;
+    const net = sim.netOf(anchor);
+    const same = (h: HoleId) => (net !== null ? sim.netOf(h) === net : stripKey(h) === stripKey(anchor));
+    const jacks = circuit.parts.flatMap((p) => Object.keys(JACKS[p.type] ?? {}).map((pin) => `${p.id}.${pin}`));
+    return { holes: [...allHoles, ...jacks].filter(same), wires: new Set(circuit.wires.filter((w) => same(w.a)).map((w) => w.id)) };
+  }, [anchor, circuit, allHoles]);
   const isFree = (h: HoleId) => !occ.has(h) || !h.startsWith(`${BOARD}.`);
 
   // ------------------------------------------------------------ pointer
@@ -298,7 +328,10 @@ export function BoardView() {
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
-      onPointerLeave={() => setPointer(null)}
+      onPointerLeave={() => {
+        setPointer(null);
+        useStore.getState().setHoverHole(null);
+      }}
       role="application"
       aria-label="Breadboard"
     >
@@ -307,6 +340,14 @@ export function BoardView() {
       {boardParts.filter((p) => placeKind(registry.get(p.type)!) === 'module').map((p) => renderPart(p))}
       {chargers.map((p) => renderPart(p))}
 
+      {lit && !drag.current && (
+        <g className="fb-net" pointerEvents="none">
+          {lit.holes.map((h) => {
+            const p = where(h);
+            return p ? <circle key={h} cx={p.x} cy={p.y} r="4.6" fill={ACCENT} fillOpacity="0.35" stroke={ACCENT} strokeWidth="1.4" /> : null;
+          })}
+        </g>
+      )}
       <g className="fb-wires">
         {circuit.wires.map((w) => {
           const dragging = dragEnd?.wire === w.id && pointer ? dragEnd.end : null;
@@ -323,6 +364,8 @@ export function BoardView() {
             <g
               key={w.id}
               className="fb-wire"
+              onPointerEnter={() => setHoverWire(w.id)}
+              onPointerLeave={() => setHoverWire((cur) => (cur === w.id ? null : cur))}
               onPointerDown={(e) => {
                 if (tool.kind !== 'select') return;
                 e.stopPropagation();
@@ -330,7 +373,9 @@ export function BoardView() {
               }}
             >
               <path d={d} fill="none" stroke="transparent" strokeWidth="14" />
-              {sel && <path d={d} fill="none" stroke={ACCENT} strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" strokeOpacity="0.55" />}
+              {(sel || lit?.wires.has(w.id)) && (
+                <path d={d} fill="none" stroke={ACCENT} strokeWidth={sel ? 11 : 10} strokeLinecap="round" strokeLinejoin="round" strokeOpacity={sel ? 0.55 : 0.4} />
+              )}
               <path d={d} fill="none" stroke={INK} strokeWidth="6.6" strokeLinecap="round" strokeLinejoin="round" />
               <path d={d} fill="none" stroke={v === '1' ? hi : lo} strokeWidth="4.3" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={v === 'X' ? '5 4' : undefined} opacity={v === 'Z' ? 0.7 : 1} />
               <circle cx={a.x} cy={a.y} r="2.6" fill={INK} />
@@ -369,8 +414,32 @@ export function BoardView() {
           <circle cx={pending.x} cy={pending.y} r="5" fill="none" stroke={ACCENT} strokeWidth="2" />
         </g>
       )}
+      {lit && anchor && pointer && !drag.current && <NetBadge at={pointer} value={sim.holeValue(anchor)} count={lit.holes.length} leg={hoverWire ? undefined : legs.get(anchor)} />}
       {tool.kind !== 'select' && pointer && <HoleCursor at={holeAt(pointer)} where={where} free={isFree} />}
     </svg>
+  );
+}
+
+const BADGE: Record<string, [string, string]> = { '1': ['HIGH', '#3DD68C'], '0': ['LOW', '#AAB1BB'], Z: ['FLOATING', '#A78BFA'], X: ['CONFLICT', '#FF8A7D'] };
+
+/** A small label by the pointer: the hovered net's value. */
+function NetBadge({ at, value, count, leg }: { at: Pt; value: string; count: number; leg?: string }) {
+  const [label, color] = BADGE[value] ?? BADGE.Z;
+  const lw = leg ? [...leg].filter((c) => c !== '\u0305').length * 5.6 + 10 : 0;
+  const w = label.length * 6.2 + 16 + lw;
+  return (
+    <g transform={`translate(${at.x + 10} ${at.y - 24})`} pointerEvents="none" aria-hidden>
+      <rect width={w} height="16" rx="4" fill="#1A1D22" stroke="#2C3138" />
+      {leg && (
+        <text x="8" y="11.5" fontSize="8.5" fontWeight="600" fill="#E6E8EB" className="fb-mono">
+          {leg}
+        </text>
+      )}
+      <text x={lw + (w - lw) / 2} y="11.5" textAnchor="middle" fontSize="9" fontWeight="700" fill={color} className="fb-mono">
+        {label}
+      </text>
+      <title>{`${count} holes on this net`}</title>
+    </g>
   );
 }
 

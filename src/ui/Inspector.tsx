@@ -1,6 +1,7 @@
 import type { HoleId } from '../board/breadboard';
 import type { Logic } from '../engine/logic';
 import type { Warning } from '../engine/simulator';
+import { ChipInside } from './ChipInside';
 import { useFrame } from './frame';
 import { registry, sim, useStore, WIRE_COLORS } from './store';
 
@@ -85,6 +86,9 @@ export function Inspector() {
                 ))}
               </div>
             </>
+          )}
+          {def.package.kind === 'dip' && (
+            <ChipInside partId={part.id} type={part.type} pinNumber={(pin) => def.pins.findIndex((p) => p.name === pin) + 1} />
           )}
           {(def.package.kind === 'dip' || def.pins.length > 1) && part.type !== 'charger' && (
             <table className="fb-pins">

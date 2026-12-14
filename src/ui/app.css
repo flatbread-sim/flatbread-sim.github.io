@@ -150,3 +150,20 @@ button:disabled { opacity: 0.4; cursor: default; }
   .fb-app:not(.phone) .fb-top .fb-seg[aria-label="Clock speed"] { display: none; }
 }
 .fb-wire-end { cursor: move; }
+
+.fb-inside { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: var(--well); border: 1px solid var(--line); }
+.fb-inside-svg { width: 100%; height: auto; }
+.fb-inside-line { margin: 0 !important; font-size: 12.5px; color: var(--dim); }
+.fb-inside-line b { color: var(--text); }
+.fb-bits { display: flex; gap: 4px; flex-wrap: wrap; }
+.fb-bit { display: flex; flex-direction: column; align-items: center; min-width: 26px; padding: 4px 2px; border-radius: 6px; background: #23272d; font-family: 'JetBrains Mono', monospace; }
+.fb-bit b { font-size: 14px; }
+.fb-bit span { font-size: 9px; color: var(--faint); }
+.fb-bit.v1 { background: #163a28; color: var(--hi); }
+.fb-bit.vZ { background: #2a2342; color: var(--fl); }
+.fb-bit.vX { background: #3d1a16; color: #ff8a7d; }
+.fb-xcvr { display: flex; flex-direction: column; gap: 6px; }
+.fb-arrow { font-size: 12.5px; font-weight: 600; color: var(--amber); }
+.fb-arrow.off { color: var(--faint); }
+.fb-sum { margin: 0 !important; font-size: 16px; }
+.fb-sum b { color: var(--hi); }
