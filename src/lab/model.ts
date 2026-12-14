@@ -34,6 +34,9 @@ export const customType = (id: string) => `${CUSTOM}${id}`;
 export const isCustom = (type: string) => type.startsWith(CUSTOM);
 export const customId = (type: string) => type.slice(CUSTOM.length);
 
+/** How a chip is labelled: its part number, or a custom chip's own name. */
+export const chipLabel = (def: PartDef) => (isCustom(def.type) ? def.title : def.type);
+
 export const pinEls = (d: ChipDesign) => d.elements.filter((e): e is Extract<LabEl, { kind: 'in' | 'out' }> => e.kind === 'in' || e.kind === 'out');
 
 /** The pin elements in pin order. */
@@ -72,7 +75,7 @@ export function pinout(d: ChipDesign): Pinout {
     else if (n === size) out.push({ name: 'VCC', dir: 'vcc' });
     else if (k < pins.length) {
       const p = pins[k++];
-      out.push({ name: p.name, dir: p.kind === 'in' ? 'in' : 'passive' });
+      out.push({ name: p.name, dir: p.kind === 'in' ? 'in' : 'out' });
       element[p.name] = p.id;
     } else out.push({ name: `NC${++nc}`, dir: 'passive' });
   }

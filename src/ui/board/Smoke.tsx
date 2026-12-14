@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useFrame } from '../frame';
-import { sim, useStore } from '../store';
+import { benchWarnings, useStore } from '../store';
 import { holeXY, type Pt } from './geometry';
 
 interface Puff {
@@ -27,7 +27,7 @@ export function Smoke() {
 
   useEffect(() => {
     const now = new Set<string>();
-    for (const w of sim.warnings()) {
+    for (const w of benchWarnings()) {
       // Only supply shorts smoke. Two outputs fighting is survivable for a while, so it just warns.
       if (w.kind !== 'conflict' || !w.short) continue;
       const chips = w.parts.filter((id) => parts.find((p) => p.id === id)?.type !== 'charger');

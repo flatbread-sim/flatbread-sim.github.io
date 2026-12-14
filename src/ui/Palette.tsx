@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { PartDef } from '../parts/types';
 import { registry, useStore } from './store';
+import { chipLabel, customType } from '../lab/model';
 
 // Grouped the way Logisim does: Wiring, Gates, Plexers, Arithmetic, Memory, Input/Output.
 const SECTIONS: Array<{ title: string; types: string[] }> = [
@@ -21,41 +22,61 @@ export function Palette({ onPicked }: { onPicked?: () => void }) {
   const [q, setQ] = useState('');
   const tool = useStore((s) => s.tool);
   const hasCharger = useStore((s) => s.circuit.parts.some((p) => p.type === 'charger'));
+  const chips = useStore((s) => s.circuit.chips) ?? [];
+  const sections = [...SECTIONS, { title: 'Custom', types: chips.map((c) => customType(c.id)).filter((t) => registry.has(t)) }];
   const match = (d: PartDef) => !q || `${d.type} ${d.title} ${d.description}`.toLowerCase().includes(q.toLowerCase());
+
+  const item = (d: PartDef) => {
+    const active = tool.kind === 'place' && tool.type === d.type;
+    const disabled = d.type === 'charger' && hasCharger;
+    return (
+      <button
+        key={d.type}
+        className={`fb-pal-item${active ? ' active' : ''}`}
+        disabled={disabled}
+        title={disabled ? 'One charger per bench' : (HINT[d.type] ?? 'Tap the board to place')}
+        onClick={() => {
+          useStore.getState().setTool(active ? { kind: 'select' } : { kind: 'place', type: d.type });
+          onPicked?.();
+        }}
+      >
+        <PartIcon def={d} />
+        <span className="fb-pal-text">
+          <b className={d.package.kind === 'dip' && d.category !== 'input' && d.category !== 'output' && d.category !== 'custom' ? 'mono' : ''}>{d.package.kind === 'dip' && d.category !== 'input' && d.category !== 'output' ? chipLabel(d) : d.title}</b>
+          <small>{d.package.kind === 'dip' && d.category !== 'input' && d.category !== 'output' && d.category !== 'custom' ? d.title : d.description}</small>
+        </span>
+      </button>
+    );
+  };
 
   return (
     <div className="fb-palette">
       <input className="fb-search" type="search" placeholder="Search 74LS, LED, clock…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search parts" />
-      {SECTIONS.map((sec) => {
+      {sections.map((sec) => {
         const defs = sec.types.map((t) => registry.get(t)!).filter(match);
+        if (sec.title === 'Custom' && !q)
+          return (
+            <section key={sec.title}>
+              <h3>
+                Custom <span>{defs.length}</span>
+              </h3>
+              {defs.map((d) => item(d))}
+              <button className="fb-pal-item fb-pal-lab" onClick={() => useStore.getState().setMode('lab')}>
+                <span className="fb-pal-icon">+</span>
+                <span className="fb-pal-text">
+                  <b>{defs.length ? 'Build another chip' : 'Build your own chip'}</b>
+                  <small>From bare gates, in the gate lab</small>
+                </span>
+              </button>
+            </section>
+          );
         if (!defs.length) return null;
         return (
           <section key={sec.title}>
             <h3>
               {sec.title} <span>{defs.length}</span>
             </h3>
-            {defs.map((d) => {
-              const active = tool.kind === 'place' && tool.type === d.type;
-              const disabled = d.type === 'charger' && hasCharger;
-              return (
-                <button
-                  key={d.type}
-                  className={`fb-pal-item${active ? ' active' : ''}`}
-                  disabled={disabled}
-                  title={disabled ? 'One charger per bench' : (HINT[d.type] ?? 'Tap the board to place')}
-                  onClick={() => {
-                    useStore.getState().setTool(active ? { kind: 'select' } : { kind: 'place', type: d.type });
-                    onPicked?.();
-                  }}
-                >
-                  <PartIcon def={d} />
-                  <span className="fb-pal-text">
-                    <b className={d.package.kind === 'dip' && d.category !== 'input' && d.category !== 'output' ? 'mono' : ''}>{d.package.kind === 'dip' && d.category !== 'input' && d.category !== 'output' ? d.type : d.title}</b>
-                    <small>{d.package.kind === 'dip' && d.category !== 'input' && d.category !== 'output' ? d.title : d.description}</small>
-                  </span>
-                </button>
-              );
-            })}
+            {defs.map((d) => item(d))}
           </section>
         );
       })}

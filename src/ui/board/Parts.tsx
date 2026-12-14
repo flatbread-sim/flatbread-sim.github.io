@@ -3,6 +3,7 @@ import type { PartInstance } from '../../engine/circuit';
 import type { Logic } from '../../engine/logic';
 import type { PartDef } from '../../parts/types';
 import { holeXY, localHoleXY, partPos, type Pt } from './geometry';
+import { chipLabel } from '../../lab/model';
 
 export const INK = '#211E1B';
 export const ACCENT = 'var(--accent, #FFB703)';
@@ -39,6 +40,13 @@ function DipLegs({ part }: { part: PartInstance }) {
   );
 }
 
+/** A chip's printed label, cut to fit its body. */
+function chipText(def: PartDef, w: number) {
+  const t = chipLabel(def);
+  const max = Math.max(3, Math.floor((w - 12) / (def.category === 'custom' ? 5.2 : 6.4)));
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
 export function ChipView({ part, def, selected, value, onDown }: PartViewProps) {
   const n = def.package.kind === 'dip' ? def.package.pins : 0;
   const half = n / 2;
@@ -52,8 +60,8 @@ export function ChipView({ part, def, selected, value, onDown }: PartViewProps) 
       <rect x={x0} y="144" width={w} height="34" rx="4" fill="#2A2C31" stroke={INK} strokeWidth="1.6" />
       <path d={`M${x0 + 0.8} 155.5a5.5 5.5 0 0 1 0 11z`} fill="#4A4D55" />
       <circle cx={x0 + 7} cy="172" r="1.6" fill="#4A4D55" />
-      <text x={x0 + w / 2} y="165.5" textAnchor="middle" fontSize={half > 7 ? 10 : 9} fontWeight="700" fill="#F4F1EA" className="fb-mono">
-        {def.type}
+      <text x={x0 + w / 2} y="165.5" textAnchor="middle" fontSize={def.category === 'custom' ? 8 : half > 7 ? 10 : 9} fontWeight="700" fill="#F4F1EA" className="fb-mono">
+        {chipText(def, w)}
       </text>
       {selected &&
         def.pins.map((pin, i) => {

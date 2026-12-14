@@ -5,7 +5,7 @@ import { dipHoles } from '../board/place';
 import { ChipInside } from './ChipInside';
 import { removeBoard } from './board/BoardView';
 import { useFrame } from './frame';
-import { registry, sim, useStore, WIRE_COLORS } from './store';
+import { benchWarnings, registry, sim, useStore, WIRE_COLORS } from './store';
 
 const VALUE_LABEL: Record<Logic, string> = { '1': 'HIGH', '0': 'LOW', Z: 'FLOAT', X: 'X' };
 
@@ -131,8 +131,8 @@ export function Inspector() {
       const supplied = def.pins.some((p) => p.dir === 'vcc');
       body = (
         <>
-          <h2 className={def.package.kind === 'dip' && def.category !== 'input' && def.category !== 'output' ? 'mono' : ''}>{def.package.kind === 'dip' && def.category !== 'input' && def.category !== 'output' ? def.type : def.title}</h2>
-          <p className="fb-dim">{def.package.kind === 'dip' && def.category !== 'input' && def.category !== 'output' ? `${def.title}. ${def.description}` : def.description}</p>
+          <h2 className={def.package.kind === 'dip' && def.category !== 'input' && def.category !== 'output' && def.category !== 'custom' ? 'mono' : ''}>{def.package.kind === 'dip' && def.category !== 'input' && def.category !== 'output' && def.category !== 'custom' ? def.type : def.title}</h2>
+          <p className="fb-dim">{def.package.kind === 'dip' && def.category !== 'input' && def.category !== 'output' && def.category !== 'custom' ? `${def.title}. ${def.description}` : def.description}</p>
           {supplied && (
             <div className="fb-row">
               Power {sim.isPowered(part.id) ? <span className="fb-val v1">ON</span> : <span className="fb-val vX">NO POWER</span>}
@@ -235,7 +235,7 @@ export function Inspector() {
   return (
     <div className="fb-inspector">
       {body}
-      <Warnings list={sim.warnings()} />
+      <Warnings list={benchWarnings()} />
     </div>
   );
 }

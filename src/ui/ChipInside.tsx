@@ -1,6 +1,8 @@
 import type { Logic } from '../engine/logic';
 import { EepromEditor } from './EepromEditor';
 import { sim } from './store';
+import { ChipPeek } from './lab/ChipPeek';
+import { isCustom } from '../lab/model';
 
 /**
  * "Inside the chip": a live peek at what a selected chip is doing. Gate
@@ -25,6 +27,7 @@ const INK = '#E6E8EB';
 
 export function ChipInside({ partId, type, pinNumber }: { partId: string; type: string; pinNumber: (pin: string) => number }) {
   const v = (pin: string) => sim.pinValue(partId, pin);
+  if (isCustom(type)) return <ChipPeek partId={partId} />;
   const gates = GATES[type];
   if (gates) return <Gates gates={gates} v={v} num={pinNumber} />;
   if (type === '74LS161') return <Counter partId={partId} v={v} />;

@@ -3,10 +3,49 @@ import { railHole, type HoleId } from '../board/breadboard';
 import type { Circuit, PartInstance, Wire } from '../engine/circuit';
 import { Simulator, type FloatingPolicy } from '../engine/simulator';
 import { createRegistry } from '../parts/registry';
+import { dipHoles } from '../board/place';
+import { customType, shellDef, isCustom, customId, uses, type ChipDesign } from '../lab/model';
+import { expandCircuit } from '../lab/expand';
+import type { Warning } from '../engine/simulator';
 import { traces } from './frame';
 import { starterCircuit } from './starter';
 
 export const registry = createRegistry();
+
+/** Register the bench shell of every custom chip the circuit carries. */
+export function syncChips(c: Circuit) {
+  for (const d of c.chips ?? []) registry.set(customType(d.id), shellDef(d));
+}
+
+/** What the simulator runs: the bench with every custom chip's insides plugged in. */
+export function simCircuit(c: Circuit): Circuit {
+  syncChips(c);
+  return expandCircuit(c, registry);
+}
+
+/** The top-level part a simulator part belongs to: `u5/g2` is inside `u5`. */
+export const topPart = (id: string) => (id.includes('/') ? id.slice(0, id.indexOf('/')) : id);
+
+/**
+ * Warnings as the bench should see them: a gate inside a custom chip is
+ * reported as the chip, and the chip's own unpowered warning stands for all
+ * its insides.
+ */
+export function benchWarnings(): Warning[] {
+  const out: Warning[] = [];
+  const seen = new Set<string>();
+  for (const w of sim.warnings()) {
+    if ((w.kind === 'unpowered' || w.kind === 'floating') && w.partId.includes('/')) continue;
+    if (w.kind === 'conflict') {
+      const parts = [...new Set(w.parts.map(topPart))];
+      const key = `c${parts.join()}${w.short}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ ...w, parts });
+    } else out.push(w);
+  }
+  return out;
+}
 
 export type { WireStyle } from './board/wirePath';
 import type { WireStyle } from './board/wirePath';
@@ -40,6 +79,7 @@ function loadCircuit(): Circuit {
     const raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
       const c = JSON.parse(raw) as Circuit;
+      syncChips(c);
       if (c.parts.every((p) => registry.has(p.type))) return c;
     }
   } catch {
@@ -62,9 +102,18 @@ const prefs = loadPrefs();
 document.documentElement.dataset.theme = prefs.theme;
 
 /** The one simulator. React reads from it on each animation frame. */
-export const sim = new Simulator(initial, registry, { floating: prefs.floating });
+export const sim = new Simulator(simCircuit(initial), registry, { floating: prefs.floating });
+
+export type Mode = 'bench' | 'lab';
 
 interface Store extends Prefs {
+  /** The breadboard bench, or the gate lab where custom chips are built. */
+  mode: Mode;
+  setMode(mode: Mode): void;
+  /** Save a custom chip design (new or edited). Chips already on the bench take its new pinout. */
+  saveChip(d: ChipDesign): void;
+  /** Delete a custom chip that nothing uses. Returns false if it is in use. */
+  deleteChip(id: string): boolean;
   circuit: Circuit;
   past: Circuit[];
   future: Circuit[];
@@ -109,6 +158,37 @@ const save = (c: Circuit) => {
 
 export const useStore = create<Store>((set, get) => ({
   ...prefs,
+  mode: 'bench',
+  setMode: (mode) => set({ mode, tool: { kind: 'select' }, wireFrom: null }),
+  saveChip(d) {
+    const type = customType(d.id);
+    const old = registry.get(type);
+    const def = shellDef(d);
+    get().edit((c) => {
+      const chips = c.chips ?? [];
+      const has = chips.some((x) => x.id === d.id);
+      return {
+        ...c,
+        chips: has ? chips.map((x) => (x.id === d.id ? d : x)) : [...chips, d],
+        parts: c.parts.map((p) => {
+          if (p.type !== type || !old) return p;
+          // Re-seat the chip with its new pinout, pin 1 where pin 1 was.
+          const pin1 = p.pins[old.pins[0].name];
+          const m = /^(.*)\.e(\d+)$/.exec(pin1 ?? '');
+          if (!m) return p;
+          return { ...p, pins: dipHoles(def, m[1], Math.min(Number(m[2]), 64 - def.pins.length / 2)) };
+        }),
+      };
+    });
+  },
+  deleteChip(id) {
+    const c = get().circuit;
+    const lib = new Map((c.chips ?? []).map((d) => [d.id, d]));
+    const used = c.parts.some((p) => isCustom(p.type) && customId(p.type) === id) || (c.chips ?? []).some((d) => d.id !== id && uses(d, lib).has(id));
+    if (used) return false;
+    get().edit((x) => ({ ...x, chips: (x.chips ?? []).filter((d) => d.id !== id) }));
+    return true;
+  },
   circuit: initial,
   past: [],
   future: [],
@@ -128,7 +208,7 @@ export const useStore = create<Store>((set, get) => ({
     const before = get().circuit;
     const after = fn(before);
     if (after === before) return;
-    sim.setCircuit(after);
+    sim.setCircuit(simCircuit(after));
     save(after);
     set({ circuit: after, past: [...get().past.slice(-99), before], future: [] });
   },
@@ -136,7 +216,7 @@ export const useStore = create<Store>((set, get) => ({
     const { past, circuit, future } = get();
     const prev = past[past.length - 1];
     if (!prev) return;
-    sim.setCircuit(prev);
+    sim.setCircuit(simCircuit(prev));
     save(prev);
     set({ circuit: prev, past: past.slice(0, -1), future: [circuit, ...future], selected: null });
   },
@@ -144,7 +224,7 @@ export const useStore = create<Store>((set, get) => ({
     const { past, circuit, future } = get();
     const next = future[0];
     if (!next) return;
-    sim.setCircuit(next);
+    sim.setCircuit(simCircuit(next));
     save(next);
     set({ circuit: next, past: [...past, circuit], future: future.slice(1), selected: null });
   },
@@ -178,7 +258,7 @@ export const useStore = create<Store>((set, get) => ({
   },
   removeProbe: (hole) => set({ probes: get().probes.filter((p) => p.hole !== hole) }),
   reset() {
-    get().edit(() => starterCircuit());
+    get().edit((c) => ({ ...starterCircuit(), chips: c.chips }));
   },
   clear() {
     get().edit((c) => {
@@ -187,13 +267,14 @@ export const useStore = create<Store>((set, get) => ({
         boards: [{ id: 'b1', name: 'Main board' }],
         parts: [{ id: charger?.id ?? 'psu', type: 'charger', pins: defaultChargerPins('b1'), props: { plugged: true } }],
         wires: [],
+        chips: c.chips,
       };
     });
     get().select(null);
   },
   powerCycle() {
     sim.setCircuit({ ...get().circuit, parts: [] });
-    sim.setCircuit(get().circuit);
+    sim.setCircuit(simCircuit(get().circuit));
     traces.clear();
   },
 }));

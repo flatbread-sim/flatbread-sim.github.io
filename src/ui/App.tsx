@@ -5,7 +5,11 @@ import { Inspector } from './Inspector';
 import { Palette } from './Palette';
 import { useStore } from './store';
 import { Timing } from './Timing';
-import { FloatingSetting, Logo, PowerPill, RunControls, SettingsMenu, BenchAdd, ThemeSetting, WiresFollowSetting, NetHighlightSetting, ToolSwitch, UndoRedo, WireColorTray, WireStyleSwitch } from './TopBar';
+import { LabPalette } from './lab/LabPalette';
+import { LabPanel } from './lab/LabPanel';
+import { LabView } from './lab/LabView';
+import { useLab } from './lab/labStore';
+import { FloatingSetting, Logo, ModeSwitch, PowerPill, RunControls, SettingsMenu, BenchAdd, ThemeSetting, WiresFollowSetting, NetHighlightSetting, ToolSwitch, UndoRedo, WireColorTray, WireStyleSwitch } from './TopBar';
 
 function useNarrow() {
   const q = '(max-width: 820px)';
@@ -24,20 +28,46 @@ export function App() {
   return useNarrow() ? <PhoneLayout /> : <DesktopLayout />;
 }
 
-function Brand() {
+function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <div className="fb-brand">
       <Logo />
-      <span>flatbread</span>
+      {!compact && <span>flatbread</span>}
     </div>
   );
 }
 
 function DesktopLayout() {
+  const mode = useStore((s) => s.mode);
+  if (mode === 'lab')
+    return (
+      <div className="fb-app">
+        <header className="fb-top">
+          <Brand />
+          <ModeSwitch />
+          <span className="fb-dim fb-lab-tag">Build chips from bare gates, then place them on the bench</span>
+          <div className="fb-top-right">
+            <SettingsMenu />
+          </div>
+        </header>
+        <div className="fb-main">
+          <aside className="fb-side left" aria-label="Lab parts">
+            <LabPalette />
+          </aside>
+          <main className="fb-work">
+            <LabView />
+          </main>
+          <aside className="fb-side right" aria-label="Chip">
+            <LabPanel />
+          </aside>
+        </div>
+      </div>
+    );
   return (
     <div className="fb-app">
       <header className="fb-top">
         <Brand />
+        <ModeSwitch />
         <ToolSwitch />
         <RunControls />
         <div className="fb-group">
@@ -95,7 +125,63 @@ function Legend() {
 
 type Sheet = 'parts' | 'inspect' | 'timing' | 'settings';
 
+type LabSheet = 'parts' | 'chip';
+
+function PhoneLab() {
+  const [sheet, setSheet] = useState<LabSheet | null>(null);
+  const tool = useLab((s) => s.tool);
+  const toggle = (s: LabSheet) => setSheet((cur) => (cur === s ? null : s));
+  return (
+    <div className="fb-app phone">
+      <header className="fb-top">
+        <Brand compact />
+        <ModeSwitch compact />
+      </header>
+      <section className="fb-bench fb-labwrap" aria-label="Gate lab">
+        <LabView />
+        {tool.kind === 'place' && (
+          <div className="fb-toast">
+            Tap the canvas to place it.
+            <button onClick={() => useLab.getState().setTool({ kind: 'select' })}>Done</button>
+          </div>
+        )}
+      </section>
+      {sheet && (
+        <div className="fb-sheet">
+          <div className="fb-sheet-tabs" role="tablist">
+            {(['parts', 'chip'] as LabSheet[]).map((s) => (
+              <button key={s} role="tab" aria-selected={sheet === s} className={sheet === s ? 'on' : ''} onClick={() => setSheet(s)}>
+                {s === 'parts' ? 'Parts' : 'Chip'}
+              </button>
+            ))}
+            <button className="fb-sheet-close" aria-label="Close" onClick={() => setSheet(null)}>
+              ×
+            </button>
+          </div>
+          <div className="fb-sheet-body">
+            {sheet === 'parts' && <LabPalette onPicked={() => setSheet(null)} />}
+            {sheet === 'chip' && <LabPanel />}
+          </div>
+        </div>
+      )}
+      <nav className="fb-toolrow" aria-label="Lab tools">
+        <button className={`fb-btn${sheet === 'parts' ? ' on' : ''}`} onClick={() => toggle('parts')}>
+          Parts
+        </button>
+        <button className={`fb-btn${sheet === 'chip' ? ' on' : ''}`} onClick={() => toggle('chip')}>
+          Chip &amp; pins
+        </button>
+      </nav>
+    </div>
+  );
+}
+
 function PhoneLayout() {
+  const mode = useStore((s) => s.mode);
+  return mode === 'lab' ? <PhoneLab /> : <PhoneBench />;
+}
+
+function PhoneBench() {
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const selected = useStore((s) => s.selected);
   const tool = useStore((s) => s.tool);
@@ -104,7 +190,8 @@ function PhoneLayout() {
   return (
     <div className="fb-app phone">
       <header className="fb-top">
-        <Brand />
+        <Brand compact />
+        <ModeSwitch compact />
         <div className="fb-top-right">
           <RunControls compact />
           <PowerPill />

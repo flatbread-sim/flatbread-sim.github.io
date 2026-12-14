@@ -74,6 +74,22 @@ export function PowerPill() {
   );
 }
 
+/** Bench or gate lab. */
+export function ModeSwitch({ compact = false }: { compact?: boolean }) {
+  const mode = useStore((s) => s.mode);
+  const st = useStore.getState();
+  return (
+    <div className="fb-seg fb-mode" role="tablist" aria-label="Workspace">
+      <button role="tab" aria-selected={mode === 'bench'} className={mode === 'bench' ? 'on' : ''} onClick={() => st.setMode('bench')}>
+        Bench
+      </button>
+      <button role="tab" aria-selected={mode === 'lab'} className={mode === 'lab' ? 'on' : ''} onClick={() => st.setMode('lab')}>
+        {compact ? 'Lab' : 'Gate lab'}
+      </button>
+    </div>
+  );
+}
+
 export function ToolSwitch() {
   const tool = useStore((s) => s.tool);
   const st = useStore.getState();
