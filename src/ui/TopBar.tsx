@@ -1,3 +1,4 @@
+import { FileActions } from './FileActions';
 import { boardBounds, setLayout } from './board/geometry';
 import { useEffect, useRef, useState } from 'react';
 import { stepClock } from './Inspector';
@@ -210,6 +211,7 @@ export function SettingsMenu() {
               Clear the bench
             </button>
           </div>
+          <FileActions onDone={() => setOpen(false)} />
           <div className="fb-menu-label">Examples (replace the bench; Undo brings it back)</div>
           <div className="fb-menu-actions">
             <button className="fb-btn" onClick={() => { useStore.getState().loadExample('counter'); setOpen(false); }}>

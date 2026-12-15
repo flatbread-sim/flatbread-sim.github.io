@@ -1,3 +1,4 @@
+import { FileActions, useSharedBench } from './FileActions';
 import { useEffect, useState } from 'react';
 import { BoardView } from './board/BoardView';
 import { useSimLoop } from './frame';
@@ -25,7 +26,18 @@ function useNarrow() {
 
 export function App() {
   useSimLoop();
-  return useNarrow() ? <PhoneLayout /> : <DesktopLayout />;
+  const shareError = useSharedBench();
+  const narrow = useNarrow();
+  return (
+    <>
+      {narrow ? <PhoneLayout /> : <DesktopLayout />}
+      {shareError && (
+        <div className="fb-toast" role="alert">
+          {shareError}
+        </div>
+      )}
+    </>
+  );
 }
 
 function Brand({ compact = false }: { compact?: boolean }) {
@@ -236,6 +248,7 @@ function PhoneBench() {
                 <button className="fb-btn" onClick={() => st.clear()}>
                   Clear the bench
                 </button>
+                <FileActions />
                 <button className="fb-btn" onClick={() => st.loadExample('counter')}>
                   Example: 4-bit counter
                 </button>

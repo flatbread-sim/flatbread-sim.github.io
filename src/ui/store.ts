@@ -164,6 +164,8 @@ interface Store extends Prefs {
   clear(): void;
   /** Replace the bench with a ready-made build. Undo brings the old bench back. */
   loadExample(name: 'counter' | 'sap1'): void;
+  /** Replace the bench with one from a file or link. Throws if it uses parts this version lacks. */
+  loadBench(c: Circuit): void;
   /** Power-cycle the circuit: every chip back to its power-up state, wiring untouched. */
   powerCycle(): void;
 }
@@ -293,6 +295,19 @@ export const useStore = create<Store>((set, get) => ({
   removeProbe: (hole) => set({ probes: get().probes.filter((p) => p.hole !== hole) }),
   reset() {
     get().edit((c) => ({ ...starterCircuit(), chips: c.chips }));
+  },
+  loadBench(c) {
+    syncChips(c);
+    const unknown = [...new Set(c.parts.filter((p) => !registry.has(p.type)).map((p) => p.type))];
+    if (unknown.length) throw new Error(`This bench uses parts Flatbread doesn't have: ${unknown.join(', ')}.`);
+    // Custom chips you already have stay; the bench's own come along.
+    const mine = get().circuit.chips ?? [];
+    const theirs = c.chips ?? [];
+    const chips = [...theirs, ...mine.filter((d) => !theirs.some((t) => t.id === d.id))];
+    get().edit(() => ({ ...c, chips }));
+    get().select(null);
+    traces.clear();
+    set({ probes: [] });
   },
   loadExample(name) {
     get().edit((c) => ({ ...(name === 'sap1' ? sap1Circuit() : starterCircuit()), chips: c.chips }));
