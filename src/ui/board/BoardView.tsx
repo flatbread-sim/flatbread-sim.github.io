@@ -517,7 +517,7 @@ export function BoardView() {
           <circle cx={pending.x} cy={pending.y} r="5" fill="none" stroke={ACCENT} strokeWidth="2" />
         </g>
       )}
-      {lit && anchor && pointer && !drag.current && <NetBadge at={pointer} value={sim.holeValue(anchor)} count={lit.holes.length} leg={hoverWire ? undefined : legs.get(anchor)} />}
+      {lit && anchor && pointer && !drag.current && !hoverWire && legs.get(anchor) && <LegBadge at={pointer} leg={legs.get(anchor)!} />}
       {tool.kind !== 'select' && pointer && <HoleCursor at={holeAt(pointer)} where={where} free={isFree} />}
       <Smoke />
     </svg>
@@ -623,25 +623,15 @@ export function removeBoard(c: { boards: Board[]; parts: PartInstance[]; wires: 
 
 export { boardBounds };
 
-const BADGE: Record<string, [string, string]> = { '1': ['HIGH', 'var(--hi)'], '0': ['LOW', '#AAB1BB'], Z: ['FLOATING', '#A78BFA'], X: ['CONFLICT', '#FF8A7D'] };
-
-/** A small label by the pointer: the hovered net's value. */
-function NetBadge({ at, value, count, leg }: { at: Pt; value: string; count: number; leg?: string }) {
-  const [label, color] = BADGE[value] ?? BADGE.Z;
-  const lw = leg ? [...leg].filter((c) => c !== '\u0305').length * 5.6 + 10 : 0;
-  const w = label.length * 6.2 + 16 + lw;
+/** A small label by the pointer naming the chip leg in the hovered hole. The net's level is its colour. */
+function LegBadge({ at, leg }: { at: Pt; leg: string }) {
+  const w = [...leg].filter((c) => c !== '\u0305').length * 5.6 + 14;
   return (
     <g transform={`translate(${at.x + 10} ${at.y - 24})`} pointerEvents="none" aria-hidden>
       <rect width={w} height="16" rx="4" fill="#1A1D22" stroke="#2C3138" />
-      {leg && (
-        <text x="8" y="11.5" fontSize="8.5" fontWeight="600" fill="#E6E8EB" className="fb-mono">
-          {leg}
-        </text>
-      )}
-      <text x={lw + (w - lw) / 2} y="11.5" textAnchor="middle" fontSize="9" fontWeight="700" fill={color} className="fb-mono">
-        {label}
+      <text x="7" y="11.5" fontSize="8.5" fontWeight="600" fill="#E6E8EB" className="fb-mono">
+        {leg}
       </text>
-      <title>{`${count} holes on this net`}</title>
     </g>
   );
 }
