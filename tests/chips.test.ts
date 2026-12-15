@@ -315,3 +315,48 @@ describe('clock module', () => {
     expect(sim.holeValue('b1.a5')).toBe('0');
   });
 });
+
+describe('74LS194 shift register', () => {
+  const build = () => {
+    const bench = new Bench().power();
+    const p = bench.chip('u1', '74LS194', 10);
+    const sw = (id: string, pin: string, on: boolean) => bench.toggle(id, sameStrip(p[pin]), on);
+    sw('clr', 'CLR', true);
+    sw('s0', 'S0', false);
+    sw('s1', 'S1', false);
+    sw('sr', 'SR', false);
+    sw('sl', 'SL', false);
+    sw('clk', 'CLK', false);
+    ['A', 'B', 'C', 'D'].forEach((n, i) => sw(`d${n}`, n, [true, false, true, true][i])); // 13
+    const sim = bench.sim();
+    settle(sim);
+    return sim;
+  };
+  const Q = ['QA', 'QB', 'QC', 'QD'];
+  const mode = (sim: Simulator, s1: boolean, s0: boolean) => {
+    sim.setProps('s1', { on: s1 });
+    sim.setProps('s0', { on: s0 });
+    settle(sim);
+  };
+
+  it('loads, shifts right and left, holds, and clears', () => {
+    const sim = build();
+    expect(read(sim, 'u1', Q)).toBe(0);
+    mode(sim, true, true);
+    tick(sim, 'clk');
+    expect(read(sim, 'u1', Q)).toBe(13); // QA=1 QB=0 QC=1 QD=1
+    mode(sim, false, false);
+    tick(sim, 'clk');
+    expect(read(sim, 'u1', Q)).toBe(13);
+    mode(sim, false, true); // shift right: SR (0) into QA, QA toward QD
+    tick(sim, 'clk');
+    expect(read(sim, 'u1', Q)).toBe((13 << 1) & 15);
+    sim.setProps('sl', { on: true });
+    mode(sim, true, false); // shift left: SL (1) into QD
+    tick(sim, 'clk');
+    expect(read(sim, 'u1', Q)).toBe((((13 << 1) & 15) >> 1) | 8);
+    sim.setProps('clr', { on: false });
+    settle(sim);
+    expect(read(sim, 'u1', Q)).toBe(0);
+  });
+});

@@ -110,6 +110,41 @@ export const ls161: PartDef = {
   },
 };
 
+// ------------------------------------------------- 74LS194 shift register
+
+/**
+ * 4-bit bidirectional universal shift register. CLR low clears at once. On a
+ * rising CLK, S1 S0 pick the job: 00 hold, 01 shift right (SR into QA, each
+ * bit moves toward QD), 10 shift left (SL into QD, toward QA), 11 load A–D.
+ */
+export const ls194: PartDef = {
+  type: '74LS194',
+  title: '4-bit shift register',
+  description: 'Shifts left or right, loads in parallel, or holds. Clear.',
+  category: 'sequential',
+  package: { kind: 'dip', pins: 16 },
+  pins: [
+    pin('CLR', 'in', true), pin('SR'), pin('A'), pin('B'), pin('C'), pin('D'), pin('SL'), GND,
+    pin('S0'), pin('S1'), pin('CLK'), pin('QD', 'out'), pin('QC', 'out'), pin('QB', 'out'), pin('QA', 'out'), VCC,
+  ],
+  delayNs: 14,
+  initState: () => ({ q: 0 }),
+  evaluate(ctx) {
+    const i = ctx.inputs;
+    let q = ctx.state.q as number | null;
+    const known = (...v: Logic[]) => v.every((x) => x === '0' || x === '1');
+    if (i.CLR === '0') q = 0;
+    else if (rose(ctx, 'CLK')) {
+      if (!known(i.S0, i.S1)) q = null;
+      else if (i.S1 === '0' && i.S0 === '1') q = q === null || !known(i.SR) ? null : ((q << 1) & 15) | (i.SR === '1' ? 1 : 0);
+      else if (i.S1 === '1' && i.S0 === '0') q = q === null || !known(i.SL) ? null : (q >> 1) | (i.SL === '1' ? 8 : 0);
+      else if (i.S1 === '1' && i.S0 === '1') q = known(i.A, i.B, i.C, i.D) ? toNumber([i.A, i.B, i.C, i.D]) : null;
+    }
+    const bits: Logic[] = q === null ? ['X', 'X', 'X', 'X'] : toBits(q, 4);
+    return { state: { q }, outputs: { QA: bits[0], QB: bits[1], QC: bits[2], QD: bits[3] } };
+  },
+};
+
 // --------------------------------------------------------- 74LS173 register
 
 /**
@@ -204,4 +239,4 @@ export const ls283: PartDef = {
   },
 };
 
-export const chips74: PartDef[] = [ls00, ls02, ls04, ls08, ls32, ls86, ls161, ls173, ls245, ls283];
+export const chips74: PartDef[] = [ls00, ls02, ls04, ls08, ls32, ls86, ls161, ls173, ls194, ls245, ls283];

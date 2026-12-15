@@ -305,7 +305,42 @@ function counter(def: PartDef): LsDesign {
   return b.design(def, 'Four D flip-flops. On each rising clock a bit flips when ENP and ENT are high and every lower bit is 1; LOAD low loads A to D instead. CLR clears at once.');
 }
 
+function shift194(def: PartDef): LsDesign {
+  const b = new Builder();
+  const clr = b.in('CLR', 0, 0);
+  const clk = b.in('CLK', 0, 40);
+  const s0 = b.in('S0', 0, 100);
+  const s1 = b.in('S1', 0, 140);
+  const sr = b.in('SR', 0, 200);
+  const sl = b.in('SL', 0, 240);
+  const n0 = b.gate('not', 120, 100, [s0]);
+  const n1 = b.gate('not', 120, 140, [s1]);
+  const hold = b.gate('and', 240, 60, [n1, n0]);
+  const right = b.gate('and', 240, 120, [n1, s0]);
+  const left = b.gate('and', 240, 180, [s1, n0]);
+  const load = b.gate('and', 240, 240, [s1, s0]);
+  const high = b.tie('1', 300, 300);
+  const names = ['A', 'B', 'C', 'D'];
+  const ffs = names.map((_, k) => b.block(customType(DFF), 760, 340 + k * 200, { CLK: clk, PRE: high, CLR: clr }));
+  const q = (k: number) => ffs[k]('Q');
+  names.forEach((name, k) => {
+    const y = 340 + k * 200;
+    const p = b.in(name, 0, y + 120);
+    const keep = b.gate('and', 420, y, [hold, q(k)]);
+    const fromLeft = b.gate('and', 420, y + 40, [right, k === 0 ? sr : q(k - 1)]);
+    const fromRight = b.gate('and', 420, y + 80, [left, k === 3 ? sl : q(k + 1)]);
+    const take = b.gate('and', 420, y + 120, [load, p]);
+    b.wire(b.gate('or', 600, y + 40, [keep, fromLeft, fromRight, take]), ffs[k]('D'));
+    b.out(`Q${name}`, 960, y + 20, q(k));
+  });
+  return b.design(
+    def,
+    'Four D flip-flops, each fed by a 4-way selector: S1 S0 = 00 keeps its own bit, 01 takes the bit to its left (QA takes SR), 10 the bit to its right (QD takes SL), 11 the parallel input. Logically the same as the datasheet diagram, drawn as plain AND-OR.',
+  );
+}
+
 const BUILDERS: Record<string, (def: PartDef) => LsDesign> = {
+  '74LS194': shift194,
   '74LS74': dualD,
   '74LS76': (d) => dualJK(d, true),
   '74LS107': (d) => dualJK(d, false),

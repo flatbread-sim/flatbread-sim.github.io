@@ -43,7 +43,7 @@ describe('74LS gate-level designs', () => {
 
 describe('74LS sequential chips built from flip-flop blocks', () => {
   const lib = libOf();
-  for (const type of ['74LS74', '74LS76', '74LS107', '74LS273', '74LS173', '74LS161']) {
+  for (const type of ['74LS74', '74LS76', '74LS107', '74LS273', '74LS173', '74LS161', '74LS194']) {
     it(`${type} gate by gate matches the whole-chip model through random clocking`, () => {
       const def = registry.get(type)!;
       const d = lsDesign(def)!;
