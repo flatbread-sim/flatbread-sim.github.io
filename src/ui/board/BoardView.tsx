@@ -6,6 +6,7 @@ import { dipCandidate, moduleCandidate, movedCandidate, placeKind, twoLegCandida
 import { addPart, addWire, occupancy, registry, sim, updatePart, useStore } from '../store';
 import { BoardBase, BoardDefs, StripBase } from './BoardBase';
 import { Smoke } from './Smoke';
+import { duplicateBoard } from '../duplicate';
 import { stripKey } from '../../board/breadboard';
 import { boardAt, boardBounds, boardHoles, boardOf, boardTransform, holeXY, isStrip, JACKS, localHoleXY, nearestHole, nearestHoleAnywhere, toBench, partPos, PITCH, setLayout, type Pt } from './geometry';
 import { ACCENT, INK, VALUE_FILL, viewFor } from './Parts';
@@ -524,7 +525,7 @@ export function BoardView() {
   );
 }
 
-/** The tab on a board's corner: drag it to move the board, or tap its buttons to turn or remove it. */
+/** The tab on a board's corner: drag it to move the board, or tap its buttons to turn, duplicate or remove it. */
 function BoardHandle({ board, many, selected, onGrab }: { board: Board; many: boolean; selected: boolean; onGrab: () => void }) {
   const st = useStore.getState();
   const name = board.name ?? (isStrip(board) ? 'Power strip' : 'Board');
@@ -549,10 +550,25 @@ function BoardHandle({ board, many, selected, onGrab }: { board: Board; many: bo
         <text x={w + 16} y="17" textAnchor="middle" fontSize="13" fill="#C9CED6">↻</text>
         <title>Turn 90°</title>
       </g>
+      <g
+        className="fb-act"
+        onPointerDown={stop}
+        onClick={() =>
+          st.edit((c) => {
+            setLayout(c.boards);
+            const bottom = Math.max(...c.boards.map((b) => { const r = boardBounds(b); return r.y + r.h; }));
+            return duplicateBoard(c, board.id, { x: board.x ?? 0, y: Math.ceil((bottom + 42) / 14) * 14 });
+          })
+        }
+      >
+        <rect x={w + 32} width="24" height="24" rx="6" fill="#2A2E35" stroke={INK} strokeWidth="1.4" />
+        <text x={w + 44} y="17" textAnchor="middle" fontSize="12" fill="#C9CED6">⧉</text>
+        <title>Duplicate this {isStrip(board) ? 'strip' : 'board'} with everything on it</title>
+      </g>
       {many && (
         <g className="fb-act" onPointerDown={stop} onClick={() => st.edit((c) => removeBoard(c, board.id))}>
-          <rect x={w + 32} width="24" height="24" rx="6" fill="#2A2E35" stroke={INK} strokeWidth="1.4" />
-          <text x={w + 44} y="17" textAnchor="middle" fontSize="13" fill="#FF8A7D">×</text>
+          <rect x={w + 60} width="24" height="24" rx="6" fill="#2A2E35" stroke={INK} strokeWidth="1.4" />
+          <text x={w + 72} y="17" textAnchor="middle" fontSize="13" fill="#FF8A7D">×</text>
           <title>Remove this {isStrip(board) ? 'strip' : 'board'} and everything on it</title>
         </g>
       )}
