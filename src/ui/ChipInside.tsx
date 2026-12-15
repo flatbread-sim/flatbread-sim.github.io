@@ -1,3 +1,4 @@
+import { BlockPeek } from './BlockPeek';
 import type { Logic } from '../engine/logic';
 import { EepromEditor } from './EepromEditor';
 import { registry, sim } from './store';
@@ -32,6 +33,7 @@ export function ChipInside(props: { partId: string; type: string; pinNumber: (pi
     <>
       <Summary {...props} />
       {hasLsDesign(props.type) && <LsPeek partId={props.partId} type={props.type} />}
+      <BlockPeek partId={props.partId} type={props.type} />
     </>
   );
 }
