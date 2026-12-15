@@ -102,7 +102,7 @@ export const GUIDE: GuidePage[] = [
     id: 'saving',
     title: 'Saving and sharing',
     body: [
-      'Your bench saves itself in this browser as you work. In ⚙ you can save it to a file, open a file, or copy a **share link**.',
+      'Your bench saves itself in this browser as you work. In the **☰ menu** you can save it to a file, open a file, or copy a **share link**.',
       'A share link carries the whole bench inside the link itself, compressed. Nothing is uploaded anywhere: whoever opens it gets an exact copy.',
     ],
   },

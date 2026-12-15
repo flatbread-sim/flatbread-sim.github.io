@@ -7,6 +7,8 @@ import { addPart, addWire, occupancy, registry, sim, updatePart, useStore } from
 import { BoardBase, BoardDefs, StripBase } from './BoardBase';
 import { Smoke } from './Smoke';
 import { duplicateBoard } from '../duplicate';
+import { useLesson, currentStep } from '../learn/lessonStore';
+import { lessonById, stepHoles } from '../learn/lessons';
 import { stripKey } from '../../board/breadboard';
 import { boardAt, boardBounds, boardHoles, boardOf, boardTransform, holeXY, isStrip, JACKS, localHoleXY, nearestHole, nearestHoleAnywhere, toBench, partPos, PITCH, setLayout, type Pt } from './geometry';
 import { ACCENT, INK, VALUE_FILL, viewFor } from './Parts';
@@ -353,6 +355,11 @@ export function BoardView() {
   // ------------------------------------------------------------ drawing
 
   const where = (h: HoleId) => holeXY(h, circuit);
+  // The lesson's next step: its holes pulse on the board.
+  const lessonId = useLesson((s) => s.active);
+  const lesson = lessonId ? lessonById(lessonId) : undefined;
+  const stepAt = lesson ? currentStep(lesson, circuit) : 0;
+  const targets = lesson && stepAt < lesson.steps.length ? stepHoles(lesson.steps[stepAt]) : [];
   const ghost = ghostFor();
 
   function ghostFor(): Candidate | null {
@@ -510,6 +517,14 @@ export function BoardView() {
         })}
       </g>
 
+      {targets.length > 0 && (
+        <g className="fb-target" pointerEvents="none">
+          {targets.map((h) => {
+            const p = where(h);
+            return p ? <circle key={h} cx={p.x} cy={p.y} r="6.5" /> : null;
+          })}
+        </g>
+      )}
       {moveCand && renderPart(moveCand.part, { ghost: false, bad: !moveCand.ok })}
       {ghost && renderPart(ghost.part, { ghost: true, bad: !ghost.ok })}
       {pending && pointer && (

@@ -1,14 +1,41 @@
-import { Fragment, useState } from 'react';
 import { useStore } from '../store';
 import { GUIDE, type GuidePage } from './guide';
+import { COMING, LESSONS, type Lesson } from './lessons';
+import { Rich } from './LessonPanel';
+import { useLesson } from './lessonStore';
 
-/** `**bold**` to <b>, nothing else. */
-function Rich({ text }: { text: string }) {
-  const parts = text.split(/\*\*(.+?)\*\*/g);
+const LEVEL_NAMES = ['', 'First circuits', 'Combining gates'];
+
+function LessonPage({ lesson }: { lesson: Lesson }) {
+  const done = useLesson((s) => s.done.includes(lesson.id));
+  const active = useLesson((s) => s.active === lesson.id);
   return (
-    <>
-      {parts.map((p, i) => (i % 2 ? <b key={i}>{p}</b> : <Fragment key={i}>{p}</Fragment>))}
-    </>
+    <article className="fb-learn-page">
+      <span className="fb-label">
+        Lesson {lesson.n} · {LEVEL_NAMES[lesson.level]}
+        {done ? ' · ✓ done' : ''}
+      </span>
+      <h2>{lesson.title}</h2>
+      {lesson.intro.map((p, i) => (
+        <p key={i}>
+          <Rich text={p} />
+        </p>
+      ))}
+      <p>
+        {lesson.steps.length} steps. Each one says exactly what to place or wire, the holes light up on the board, and the step ticks itself off when it’s done. Stuck? <b>Show me</b> does a step for you.
+      </p>
+      <div className="fb-learn-actions">
+        <button className="fb-btn fb-btn-accent" onClick={() => useLesson.getState().start(lesson.id)}>
+          {active ? 'Start again' : done ? 'Build it again' : 'Start the lesson'} →
+        </button>
+        {active && (
+          <button className="fb-btn" onClick={() => useStore.getState().setMode('bench')}>
+            Back to it
+          </button>
+        )}
+      </div>
+      <p className="fb-learn-note">Starting a lesson replaces the bench with a fresh board. Undo brings yours back.</p>
+    </article>
   );
 }
 
@@ -45,10 +72,13 @@ function Page({ page, next, onNext }: { page: GuidePage; next?: GuidePage; onNex
   );
 }
 
-/** The Learn tab: the getting-started guide now, lessons to follow. */
+/** The Learn pages: the getting-started guide and the build lessons. */
 export function Learn({ phone = false }: { phone?: boolean }) {
-  const [at, setAt] = useState<string | null>(phone ? null : GUIDE[0].id);
+  const at = useLesson((s) => s.page);
+  const setAt = useLesson((s) => s.setPage);
+  const done = useLesson((s) => s.done);
   const i = GUIDE.findIndex((p) => p.id === at);
+  const lesson = LESSONS.find((l) => `lesson:${l.id}` === at);
   const list = (
     <nav className="fb-learn-nav" aria-label="Guide">
       <h3 className="fb-label">Getting started</h3>
@@ -62,20 +92,35 @@ export function Learn({ phone = false }: { phone?: boolean }) {
         ))}
       </ol>
       <h3 className="fb-label">Lessons</h3>
-      <p className="fb-learn-soon">Twenty build lessons, from one LED to programming the SAP-1, are on the way. Until then, the templates in ⚙ are a good place to explore.</p>
+      <ol className="fb-lessons">
+        {LESSONS.map((l) => (
+          <li key={l.id}>
+            <button className={`lesson:${l.id}` === at ? 'on' : ''} onClick={() => setAt(`lesson:${l.id}`)}>
+              {l.title}
+              {done.includes(l.id) && <span className="fb-tick"> ✓</span>}
+            </button>
+          </li>
+        ))}
+        {COMING.map((t) => (
+          <li key={t} className="soon">
+            <span>{t}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="fb-learn-soon">Greyed lessons are on the way.</p>
     </nav>
   );
   if (phone) {
     return (
       <div className="fb-learn phone">
-        {i < 0 ? (
+        {i < 0 && !lesson ? (
           list
         ) : (
           <>
             <button className="fb-btn fb-learn-back" onClick={() => setAt(null)}>
               ← All pages
             </button>
-            <Page page={GUIDE[i]} next={GUIDE[i + 1]} onNext={() => setAt(GUIDE[i + 1].id)} />
+            {lesson ? <LessonPage lesson={lesson} /> : <Page page={GUIDE[i]} next={GUIDE[i + 1]} onNext={() => setAt(GUIDE[i + 1].id)} />}
           </>
         )}
       </div>
@@ -84,7 +129,9 @@ export function Learn({ phone = false }: { phone?: boolean }) {
   return (
     <div className="fb-learn">
       {list}
-      <div className="fb-learn-body">{i >= 0 && <Page page={GUIDE[i]} next={GUIDE[i + 1]} onNext={() => setAt(GUIDE[i + 1].id)} />}</div>
+      <div className="fb-learn-body">
+        {lesson ? <LessonPage lesson={lesson} /> : <Page page={GUIDE[Math.max(0, i)]} next={GUIDE[Math.max(0, i) + 1]} onNext={() => setAt(GUIDE[Math.max(0, i) + 1].id)} />}
+      </div>
     </div>
   );
 }

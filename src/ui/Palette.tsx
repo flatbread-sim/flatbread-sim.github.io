@@ -18,8 +18,44 @@ const HINT: Record<string, string> = {
   resistor: 'Tap one end, then the other',
 };
 
+const FOLD_KEY = 'flatbread.palette.v1';
+const loadFolded = (): string[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]');
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+};
+
+/** A section heading that folds its parts away. A search opens every section. */
+function Head({ title, count, open, onToggle }: { title: string; count: number; open: boolean; onToggle: () => void }) {
+  return (
+    <h3>
+      <button className="fb-pal-head" aria-expanded={open} onClick={onToggle}>
+        <span className="fb-pal-caret" aria-hidden>
+          {open ? '▾' : '▸'}
+        </span>
+        {title}
+        <span className="fb-pal-count">{count}</span>
+      </button>
+    </h3>
+  );
+}
+
 export function Palette({ onPicked }: { onPicked?: () => void }) {
   const [q, setQ] = useState('');
+  const [folded, setFolded] = useState<string[]>(loadFolded);
+  const toggle = (title: string) => {
+    const next = folded.includes(title) ? folded.filter((t) => t !== title) : [...folded, title];
+    setFolded(next);
+    try {
+      localStorage.setItem(FOLD_KEY, JSON.stringify(next));
+    } catch {
+      /* keep it for this visit */
+    }
+  };
+  const isOpen = (title: string) => !!q || !folded.includes(title);
   const tool = useStore((s) => s.tool);
   const hasCharger = useStore((s) => s.circuit.parts.some((p) => p.type === 'charger'));
   const chips = useStore((s) => s.circuit.chips) ?? [];
@@ -57,26 +93,22 @@ export function Palette({ onPicked }: { onPicked?: () => void }) {
         if (sec.title === 'Custom' && !q)
           return (
             <section key={sec.title}>
-              <h3>
-                Custom <span>{defs.length}</span>
-              </h3>
-              {defs.map((d) => item(d))}
-              <button className="fb-pal-item fb-pal-lab" onClick={() => useStore.getState().setMode('lab')}>
+              <Head title="Custom" count={defs.length} open={isOpen('Custom')} onToggle={() => toggle('Custom')} />
+              {isOpen('Custom') && defs.map((d) => item(d))}
+              {isOpen('Custom') && <button className="fb-pal-item fb-pal-lab" onClick={() => useStore.getState().setMode('lab')}>
                 <span className="fb-pal-icon">+</span>
                 <span className="fb-pal-text">
                   <b>{defs.length ? 'Build another chip' : 'Build your own chip'}</b>
                   <small>From bare gates, in the gate lab</small>
                 </span>
-              </button>
+              </button>}
             </section>
           );
         if (!defs.length) return null;
         return (
           <section key={sec.title}>
-            <h3>
-              {sec.title} <span>{defs.length}</span>
-            </h3>
-            {defs.map((d) => item(d))}
+            <Head title={sec.title} count={defs.length} open={isOpen(sec.title)} onToggle={() => toggle(sec.title)} />
+            {isOpen(sec.title) && defs.map((d) => item(d))}
           </section>
         );
       })}

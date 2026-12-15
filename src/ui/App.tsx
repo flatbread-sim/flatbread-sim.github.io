@@ -1,5 +1,8 @@
 import { WORD_D, WORD_H, WORD_W } from './brandWord';
-import { FileActions, useSharedBench } from './FileActions';
+import { useSharedBench } from './FileActions';
+import { LessonPanel } from './learn/LessonPanel';
+import { currentStep, useLesson } from './learn/lessonStore';
+import { lessonById } from './learn/lessons';
 import { Gallery } from './Gallery';
 import { Learn } from './learn/Learn';
 import { useEffect, useState } from 'react';
@@ -13,7 +16,7 @@ import { LabPalette } from './lab/LabPalette';
 import { LabPanel } from './lab/LabPanel';
 import { LabView } from './lab/LabView';
 import { useLab } from './lab/labStore';
-import { FloatingSetting, Logo, ModeSwitch, RunControls, SettingsMenu, BenchAdd, ThemeSetting, WiresFollowSetting, NetHighlightSetting, ToolSwitch, UndoRedo, WireColorTray, WireStyleSwitch } from './TopBar';
+import { FloatingSetting, Logo, MainMenu, ModeSwitch, RunControls, SettingsMenu, BenchAdd, ThemeSetting, WiresFollowSetting, NetHighlightSetting, ToolSwitch, UndoRedo, WireColorTray, WireStyleSwitch } from './TopBar';
 
 function useNarrow() {
   const q = '(max-width: 820px)';
@@ -56,6 +59,7 @@ function Wordmark({ height = 13.6 }: { height?: number }) {
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <div className="fb-brand">
+      <MainMenu />
       <Logo />
       {!compact && <Wordmark />}
     </div>
@@ -64,6 +68,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
 
 function DesktopLayout() {
   const mode = useStore((s) => s.mode);
+  const lessonOn = useLesson((s) => s.active !== null);
   if (mode === 'learn')
     return (
       <div className="fb-app">
@@ -133,7 +138,8 @@ function DesktopLayout() {
             <Timing />
           </section>
         </main>
-        <aside className="fb-side right" aria-label="Inspector">
+        <aside className="fb-side right" aria-label={lessonOn ? 'Lesson and inspector' : 'Inspector'}>
+          {lessonOn && <LessonPanel />}
           <Inspector />
         </aside>
       </div>
@@ -160,7 +166,25 @@ function Legend() {
   );
 }
 
-type Sheet = 'parts' | 'inspect' | 'timing' | 'settings';
+type Sheet = 'lesson' | 'parts' | 'inspect' | 'timing' | 'settings';
+
+/** On a phone the current lesson step rides along the top of the bench. */
+function LessonStrip({ onOpen }: { onOpen: () => void }) {
+  const id = useLesson((s) => s.active);
+  const circuit = useStore((s) => s.circuit);
+  const l = id ? lessonById(id) : undefined;
+  if (!l) return null;
+  const at = currentStep(l, circuit);
+  const text = at < l.steps.length ? l.steps[at].text.replace(/\*\*/g, '') : 'Every part is in. Check it works.';
+  return (
+    <button className="fb-lesson-strip" onClick={onOpen}>
+      <span className="fb-label">
+        {l.title} · {Math.min(at + 1, l.steps.length)}/{l.steps.length}
+      </span>
+      <span>{text}</span>
+    </button>
+  );
+}
 
 type LabSheet = 'parts' | 'chip';
 
@@ -229,6 +253,7 @@ function PhoneLayout() {
 }
 
 function PhoneBench() {
+  const lessonOn = useLesson((s) => s.active !== null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const selected = useStore((s) => s.selected);
   const tool = useStore((s) => s.tool);
@@ -247,6 +272,7 @@ function PhoneBench() {
         <BoardView />
         <WireColorTray />
         <BenchAdd />
+        {lessonOn && sheet !== 'lesson' && <LessonStrip onOpen={() => setSheet('lesson')} />}
         {tool.kind === 'place' && (
           <div className="fb-toast">
             Placing <b>{tool.type}</b>. Tap the board.
@@ -257,7 +283,7 @@ function PhoneBench() {
       {sheet && (
         <div className="fb-sheet">
           <div className="fb-sheet-tabs" role="tablist">
-            {(['parts', 'inspect', 'timing', 'settings'] as Sheet[]).map((s) => (
+            {((lessonOn ? ['lesson'] : []).concat(['parts', 'inspect', 'timing', 'settings']) as Sheet[]).map((s) => (
               <button key={s} role="tab" aria-selected={sheet === s} className={sheet === s ? 'on' : ''} onClick={() => setSheet(s)}>
                 {s[0].toUpperCase() + s.slice(1)}
               </button>
@@ -267,6 +293,7 @@ function PhoneBench() {
             </button>
           </div>
           <div className="fb-sheet-body">
+            {sheet === 'lesson' && <LessonPanel />}
             {sheet === 'parts' && <Palette onPicked={() => setSheet(null)} />}
             {sheet === 'inspect' && <Inspector />}
             {sheet === 'timing' && <Timing />}
@@ -280,13 +307,6 @@ function PhoneBench() {
                 <NetHighlightSetting />
                 <button className="fb-btn" onClick={() => st.powerCycle()}>
                   Reset (power-cycle the chips)
-                </button>
-                <button className="fb-btn" onClick={() => st.clear()}>
-                  Clear the bench
-                </button>
-                <FileActions />
-                <button className="fb-btn" onClick={() => st.setGallery(true)}>
-                  Templates…
                 </button>
               </div>
             )}

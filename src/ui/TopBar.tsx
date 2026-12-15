@@ -1,3 +1,4 @@
+import { useLesson } from './learn/lessonStore';
 import { FileActions } from './FileActions';
 import { boardBounds, setLayout } from './board/geometry';
 import { useEffect, useRef, useState } from 'react';
@@ -79,9 +80,6 @@ export function ModeSwitch({ compact = false }: { compact?: boolean }) {
       </button>
       <button role="tab" aria-selected={mode === 'lab'} className={mode === 'lab' ? 'on' : ''} onClick={() => st.setMode('lab')}>
         {compact ? 'Lab' : 'Gate lab'}
-      </button>
-      <button role="tab" aria-selected={mode === 'learn'} className={mode === 'learn' ? 'on' : ''} onClick={() => st.setMode('learn')}>
-        Learn
       </button>
     </div>
   );
@@ -178,11 +176,10 @@ export function WiresFollowSetting() {
   );
 }
 
-/** Settings that are set once and left alone live behind a gear, not on the bar. */
-export function SettingsMenu() {
+/** A drop-down that closes on a click or tap anywhere else, on focus moving out, or on Escape. */
+function usePopover() {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  // Close on a click or tap anywhere else, on focus moving out, or on Escape.
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => {
@@ -198,6 +195,12 @@ export function SettingsMenu() {
       document.removeEventListener('keydown', esc);
     };
   }, [open]);
+  return { open, setOpen, wrap };
+}
+
+/** Settings that are set once and left alone live behind a gear, not on the bar. */
+export function SettingsMenu() {
+  const { open, setOpen, wrap } = usePopover();
   return (
     <div className="fb-menu-wrap" ref={wrap}>
       <button className={`fb-btn icon${open ? ' on' : ''}`} aria-label="Settings" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -209,16 +212,54 @@ export function SettingsMenu() {
           <FloatingSetting />
           <WiresFollowSetting />
           <NetHighlightSetting />
-          <div className="fb-menu-actions">
-            <button className="fb-btn" onClick={() => { useStore.getState().clear(); setOpen(false); }}>
-              Clear the bench
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The ☰ menu: things you open (templates, the guide, lessons) and this bench's file actions. */
+export function MainMenu() {
+  const { open, setOpen, wrap } = usePopover();
+  const mode = useStore((s) => s.mode);
+  const st = useStore.getState();
+  const learn = (page: string) => {
+    useLesson.getState().setPage(page);
+    st.setMode('learn');
+    setOpen(false);
+  };
+  const close = () => setOpen(false);
+  return (
+    <div className="fb-menu-wrap" ref={wrap}>
+      <button className={`fb-btn icon fb-burger${open || mode === 'learn' ? ' on' : ''}`} aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+          <path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      </button>
+      {open && (
+        <div className="fb-menu left fb-main-menu" role="menu" aria-label="Menu">
+          <button className="fb-menu-item" role="menuitem" onClick={() => { st.setGallery(true); close(); }}>
+            <span>Templates…</span>
+            <small>Ready-made benches, from one LED to the SAP-1</small>
+          </button>
+          <button className="fb-menu-item" role="menuitem" onClick={() => learn('board')}>
+            <span>Getting started</span>
+            <small>How the board, parts and tools work</small>
+          </button>
+          <button className="fb-menu-item" role="menuitem" onClick={() => learn(`lesson:${useLesson.getState().active ?? 'light'}`)}>
+            <span>Lessons</span>
+            <small>Guided builds, step by step</small>
+          </button>
+          {mode !== 'bench' && (
+            <button className="fb-menu-item" role="menuitem" onClick={() => { st.setMode('bench'); close(); }}>
+              <span>Back to the bench</span>
             </button>
-          </div>
-          <FileActions onDone={() => setOpen(false)} />
-          <div className="fb-menu-label">Templates</div>
+          )}
+          <hr />
+          <FileActions onDone={close} />
           <div className="fb-menu-actions">
-            <button className="fb-btn" onClick={() => { useStore.getState().setGallery(true); setOpen(false); }}>
-              Browse templates…
+            <button className="fb-btn" onClick={() => { st.clear(); close(); }}>
+              Clear the bench
             </button>
           </div>
         </div>
