@@ -40,14 +40,14 @@ function samplePoly(pts: Pt[]): Pt[] {
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i];
     const b = pts[i + 1];
-    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 3));
     for (let k = 0; k <= n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
   }
   return out;
 }
 
 const sampleQuad = (a: Pt, c: Pt, b: Pt) => {
-  const n = Math.max(12, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 5));
+  const n = Math.max(24, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 3));
   return Array.from({ length: n + 1 }, (_, k) => quad(a, c, b, k / n));
 };
 
@@ -83,25 +83,27 @@ function control(a: Pt, b: Pt, rs: Rect[] = []): Pt {
 }
 
 /** A neat right-angled route that steers around chips. */
-function straightRoute(a: Pt, b: Pt, seed: number, rs: Rect[]): Pt[] {
+function straightRoute(a: Pt, b: Pt, seed: number, rs: Rect[], m = 7): Pt[] {
   const lane = r1(a.y + (b.y - a.y) * (0.3 + 0.4 * rnd(seed, 1)));
   const first: Pt[] = a.x === b.x || a.y === b.y ? [a, b] : [a, { x: a.x, y: lane }, { x: b.x, y: lane }, b];
   if (!rs.length || !hits(samplePoly(first), rs)) return first;
   const cands: Pt[][] = [];
   // Other lanes between and beyond the ends.
   const ys = [0.15, 0.5, 0.85, -0.25, 1.25].map((f) => r1(a.y + (b.y - a.y) * f));
-  for (const r of rs) ys.push(r.y0 - 7, r.y1 + 7);
+  for (const r of rs) ys.push(r.y0 - m, r.y1 + m);
   for (const y of ys) cands.push([a, { x: a.x, y }, { x: b.x, y }, b]);
   // Across first, then along, then across.
   const xs = [0.5, 0.2, 0.8].map((f) => r1(a.x + (b.x - a.x) * f));
-  for (const r of rs) xs.push(r.x0 - 7, r.x1 + 7);
+  for (const r of rs) xs.push(r.x0 - m, r.x1 + m);
+  // Round the end of a whole row of chips, when they sit too close to pass between.
+  if (rs.length) xs.push(Math.min(...rs.map((r) => r.x0)) - m, Math.max(...rs.map((r) => r.x1)) + m);
   for (const x of xs) cands.push([a, { x, y: a.y }, { x, y: b.y }, b]);
   // Out to a lane, round the side of the chip, back to the other end's lane.
   for (const r of rs)
-    for (const x of [r.x0 - 7, r.x1 + 7])
+    for (const x of [r.x0 - m, r.x1 + m])
       for (const [ya, yb] of [
-        [r.y0 - 7, r.y1 + 7],
-        [r.y1 + 7, r.y0 - 7],
+        [r.y0 - m, r.y1 + m],
+        [r.y1 + m, r.y0 - m],
       ])
         cands.push([a, { x: a.x, y: ya }, { x, y: ya }, { x, y: yb }, { x: b.x, y: yb }, b]);
   let best = first;
@@ -152,12 +154,75 @@ function spaghettiPoints(a: Pt, b: Pt, c: Pt, seed: number, calm: number): Pt[] 
   return pts;
 }
 
+/**
+ * A polyline with its corners rounded off: each corner becomes a quadratic
+ * through the corner point, `r` long on either side. Returns the path and
+ * points along it, for checking it stays off the chips.
+ */
+function rounded(pts: Pt[], r: number): { d: string; along: Pt[] } {
+  let d = `M${pts[0].x} ${pts[0].y}`;
+  const along: Pt[] = [];
+  let from = pts[0];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i];
+    const prev = pts[i - 1];
+    const next = pts[i + 1];
+    const lin = Math.hypot(p.x - prev.x, p.y - prev.y) || 1;
+    const lout = Math.hypot(next.x - p.x, next.y - p.y) || 1;
+    const k = Math.min(r, lin / 2, lout / 2);
+    const enter = { x: r1(p.x - ((p.x - prev.x) / lin) * k), y: r1(p.y - ((p.y - prev.y) / lin) * k) };
+    const leave = { x: r1(p.x + ((next.x - p.x) / lout) * k), y: r1(p.y + ((next.y - p.y) / lout) * k) };
+    d += ` L${enter.x} ${enter.y} Q${p.x} ${p.y} ${leave.x} ${leave.y}`;
+    along.push(...samplePoly([from, enter]), ...sampleQuad(enter, p, leave));
+    from = leave;
+  }
+  const end = pts[pts.length - 1];
+  d += ` L${end.x} ${end.y}`;
+  along.push(...samplePoly([from, end]));
+  return { d, along };
+}
+
+/**
+ * A curved jumper: one smooth bow when that clears the chips. When no bow
+ * does, it follows a route round them with soft, rounded corners, the way a
+ * real jumper gets bent around a chip.
+ */
+/** How much longer than the straight jump a detour round chips may be. */
+const DETOUR_MAX = 3;
+
+function curvedPath(a: Pt, b: Pt, c: Pt, seed: number, rs: Rect[]): string {
+  const bow = `M${a.x} ${a.y} Q${r1(c.x)} ${r1(c.y)} ${b.x} ${b.y}`;
+  if (!rs.length) return bow;
+  const bowHits = hits(sampleQuad(a, c, b), rs);
+  if (!bowHits) return bow;
+  // Each jumper takes its own lane a few pixels out, so a bundle round a chip fans out instead of stacking.
+  const route = straightRoute(a, b, seed, rs, 8 + Math.floor(rnd(seed, 5) * 5) * 2.5);
+  if (hits(samplePoly(route), rs) >= bowHits) return bow;
+  // A detour far longer than the jump itself (round the end of a whole row of chips) looks worse than hopping over.
+  const direct = Math.hypot(b.x - a.x, b.y - a.y);
+  let routeLen = 0;
+  for (let i = 1; i < route.length; i++) routeLen += Math.hypot(route[i].x - route[i - 1].x, route[i].y - route[i - 1].y);
+  if (routeLen > DETOUR_MAX * direct + 120) return bow;
+  let best = bow;
+  let bestHits = bowHits;
+  for (const r of [80, 48, 28, 18, 12, 7, 3]) {
+    const { d, along } = rounded(route, r);
+    const h = hits(along, rs);
+    if (h === 0) return d;
+    if (h < bestHits) {
+      bestHits = h;
+      best = d;
+    }
+  }
+  return best;
+}
+
 const cache = new Map<string, string>();
 
 /** A wire's path. `chips` are bodies to go around rather than over. */
 export function wirePath(style: WireStyle, a: Pt, b: Pt, seed: number, chips: Rect[] = []): string {
   // Only the chips near the wire matter.
-  const pad = Math.hypot(b.x - a.x, b.y - a.y) * 0.6 + 40;
+  const pad = Math.hypot(b.x - a.x, b.y - a.y) * 0.6 + (style === 'curved' ? 240 : 40);
   const rs = chips.filter((r) => r.x1 > Math.min(a.x, b.x) - pad && r.x0 < Math.max(a.x, b.x) + pad && r.y1 > Math.min(a.y, b.y) - pad && r.y0 < Math.max(a.y, b.y) + pad);
   const key = `${style}|${a.x},${a.y}|${b.x},${b.y}|${seed}|${rs.map((r) => `${r.x0},${r.y0},${r.x1},${r.y1}`).join(';')}`;
   let d = cache.get(key);
@@ -176,7 +241,7 @@ function buildPath(style: WireStyle, a: Pt, b: Pt, seed: number, rs: Rect[]): st
     return `M${pts[0].x} ${pts[0].y}` + pts.slice(1).map((p) => ` L${p.x} ${p.y}`).join('');
   }
   const c = control(a, b, rs);
-  if (style === 'curved') return `M${a.x} ${a.y} Q${r1(c.x)} ${r1(c.y)} ${b.x} ${b.y}`;
+  if (style === 'curved') return curvedPath(a, b, c, seed, rs);
 
   // Spaghetti: random wobble, a sag, and a loop or two on longer runs. Near a chip it calms down to stay off it.
   let pts: Pt[] = [];

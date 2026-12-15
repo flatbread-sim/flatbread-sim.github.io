@@ -12,7 +12,8 @@ import { lessonById, stepHoles } from '../learn/lessons';
 import { stripKey } from '../../board/breadboard';
 import { boardAt, boardBounds, boardHoles, boardOf, boardTransform, holeXY, isStrip, JACKS, localHoleXY, nearestHole, nearestHoleAnywhere, toBench, partPos, PITCH, setLayout, type Pt } from './geometry';
 import { ACCENT, INK, VALUE_FILL, viewFor } from './Parts';
-import { seedOf, WIRE_PAINT, wirePath, type Rect } from './wirePath';
+import { seedOf, WIRE_PAINT, wirePath } from './wirePath';
+import { chipBodies } from './chipRects';
 
 
 /** One end of a placed wire, picked up to move it to another hole. */
@@ -403,7 +404,7 @@ export function BoardView() {
 
   const moving = moveCand?.part.id;
   const boardParts = circuit.parts.filter((p) => p.type !== 'charger' && p.id !== moving);
-  const chipRects = chipBodies(circuit.parts);
+  const chipRects = chipBodies(circuit.parts, (t) => registry.get(t));
   const chargers = circuit.parts.filter((p) => p.type === 'charger' && p.id !== moving);
   const vb = `${view.x} ${view.y} ${view.w} ${view.h}`;
   const pending = wireFrom ? where(wireFrom) : tool.kind === 'place' && tool.first ? where(tool.first) : null;
@@ -695,26 +696,3 @@ const safeState = (id: string) => {
 };
 
 /** The bodies of chips and other DIP parts in bench coordinates, for wires to go around. */
-function chipBodies(parts: PartInstance[]): Rect[] {
-  const out: Rect[] = [];
-  for (const p of parts) {
-    const def = registry.get(p.type);
-    if (!def || def.package.kind !== 'dip') continue;
-    const first = p.pins[def.pins[0].name];
-    const ph = first ? parseHole(first) : null;
-    const pts = def.pins.map((pin) => (p.pins[pin.name] ? localHoleXY(p.pins[pin.name]) : null));
-    if (!ph || ph.kind === 'free' || pts.some((q) => !q)) continue;
-    const xs = pts.map((q) => q!.x);
-    const ys = pts.map((q) => q!.y);
-    const board = boardOf(ph.board);
-    const [lx0, lx1, ly0, ly1] = [Math.min(...xs) - 13, Math.max(...xs) + 13, Math.min(...ys) + 3, Math.max(...ys) - 3];
-    const corners = [
-      { x: lx0, y: ly0 },
-      { x: lx1, y: ly0 },
-      { x: lx0, y: ly1 },
-      { x: lx1, y: ly1 },
-    ].map((c) => toBench(board, c));
-    out.push({ x0: Math.min(...corners.map((c) => c.x)), y0: Math.min(...corners.map((c) => c.y)), x1: Math.max(...corners.map((c) => c.x)), y1: Math.max(...corners.map((c) => c.y)) });
-  }
-  return out;
-}
