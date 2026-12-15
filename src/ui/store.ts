@@ -3,7 +3,7 @@ import { railHole, type HoleId } from '../board/breadboard';
 import type { Circuit, PartInstance, Wire } from '../engine/circuit';
 import { Simulator, type FloatingPolicy } from '../engine/simulator';
 import { createRegistry } from '../parts/registry';
-import { sap1Circuit } from './examples/sap1';
+import { TEMPLATES } from './examples/templates';
 import { dipHoles } from '../board/place';
 import { customType, shellDef, isCustom, customId, uses, type ChipDesign } from '../lab/model';
 import { expandCircuit } from '../lab/expand';
@@ -164,6 +164,11 @@ interface Store extends Prefs {
   clear(): void;
   /** Replace the bench with a ready-made build. Undo brings the old bench back. */
   loadExample(name: 'counter' | 'sap1'): void;
+  /** Replace the bench with a template from the gallery. */
+  loadTemplate(id: string): void;
+  /** The Templates gallery is open. */
+  gallery: boolean;
+  setGallery(open: boolean): void;
   /** Replace the bench with one from a file or link. Throws if it uses parts this version lacks. */
   loadBench(c: Circuit): void;
   /** Power-cycle the circuit: every chip back to its power-up state, wiring untouched. */
@@ -310,10 +315,26 @@ export const useStore = create<Store>((set, get) => ({
     set({ probes: [] });
   },
   loadExample(name) {
-    get().edit((c) => ({ ...(name === 'sap1' ? sap1Circuit() : starterCircuit()), chips: c.chips }));
+    get().loadTemplate(name);
+  },
+  gallery: false,
+  setGallery: (gallery) => set({ gallery }),
+  loadTemplate(id) {
+    const t = TEMPLATES.find((x) => x.id === id);
+    if (!t) return;
+    const built = t.build();
+    get().edit((c) => ({ ...built, chips: c.chips }));
     get().select(null);
     traces.clear();
-    set({ probes: name === 'sap1' ? SAP1_PROBES : STARTER_PROBES });
+    const probes =
+      id === 'sap1'
+        ? SAP1_PROBES
+        : (t.probes ?? []).flatMap(([part, pin, label]) => {
+            const p = built.parts.find((q) => q.id === part);
+            const hole = p?.pins[pin];
+            return hole ? [{ hole, label }] : [];
+          });
+    set({ probes });
   },
   clear() {
     get().edit((c) => {

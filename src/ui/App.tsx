@@ -1,5 +1,6 @@
 import { WORD_D, WORD_H, WORD_W } from './brandWord';
 import { FileActions, useSharedBench } from './FileActions';
+import { Gallery } from './Gallery';
 import { useEffect, useState } from 'react';
 import { BoardView } from './board/BoardView';
 import { useSimLoop } from './frame';
@@ -32,6 +33,7 @@ export function App() {
   return (
     <>
       {narrow ? <PhoneLayout /> : <DesktopLayout />}
+      <Gallery />
       {shareError && (
         <div className="fb-toast" role="alert">
           {shareError}
@@ -259,11 +261,8 @@ function PhoneBench() {
                   Clear the bench
                 </button>
                 <FileActions />
-                <button className="fb-btn" onClick={() => st.loadExample('counter')}>
-                  Example: 4-bit counter
-                </button>
-                <button className="fb-btn" onClick={() => st.loadExample('sap1')}>
-                  Example: SAP-1 computer
+                <button className="fb-btn" onClick={() => st.setGallery(true)}>
+                  Templates…
                 </button>
               </div>
             )}

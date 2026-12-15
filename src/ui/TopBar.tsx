@@ -212,13 +212,10 @@ export function SettingsMenu() {
             </button>
           </div>
           <FileActions onDone={() => setOpen(false)} />
-          <div className="fb-menu-label">Examples (replace the bench; Undo brings it back)</div>
+          <div className="fb-menu-label">Templates</div>
           <div className="fb-menu-actions">
-            <button className="fb-btn" onClick={() => { useStore.getState().loadExample('counter'); setOpen(false); }}>
-              4-bit counter
-            </button>
-            <button className="fb-btn" onClick={() => { useStore.getState().loadExample('sap1'); setOpen(false); }}>
-              SAP-1 computer
+            <button className="fb-btn" onClick={() => { useStore.getState().setGallery(true); setOpen(false); }}>
+              Browse templates…
             </button>
           </div>
         </div>

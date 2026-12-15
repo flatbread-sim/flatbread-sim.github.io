@@ -328,6 +328,9 @@ export function ToggleView({ part, selected, onDown, onAct }: PartViewProps) {
       </g>
       <text x="23" y="36" textAnchor="middle" fontSize="7" fontWeight="700" fill="#EAF1FF" className="fb-mono">{on ? 'HIGH' : 'LOW'}</text>
       <Jack x={52} y={22} />
+      {typeof part.props?.label === 'string' && (
+        <text x="26" y="-6" textAnchor="middle" fontSize="9" fontWeight="700" className="fb-mono fb-tile-label">{part.props.label as string}</text>
+      )}
       {selected && <rect x="-5" y="-5" width="62" height="54" rx="11" fill="none" stroke={ACCENT} strokeWidth="2.2" />}
     </g>
   );
@@ -355,6 +358,9 @@ export function ButtonView({ part, selected, onDown, onAct }: PartViewProps) {
       </g>
       <text x="23" y="40" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#D0D3D8" className="fb-mono">PUSH</text>
       <Jack x={52} y={22} />
+      {typeof part.props?.label === 'string' && (
+        <text x="26" y="-6" textAnchor="middle" fontSize="9" fontWeight="700" className="fb-mono fb-tile-label">{part.props.label as string}</text>
+      )}
       {selected && <rect x="-5" y="-5" width="62" height="54" rx="11" fill="none" stroke={ACCENT} strokeWidth="2.2" />}
     </g>
   );
