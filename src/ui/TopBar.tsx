@@ -90,17 +90,17 @@ export function ToolSwitch() {
   return (
     <div className="fb-group">
       <div className="fb-seg" role="group" aria-label="Tool">
-        <button className={tool.kind === 'select' ? 'on' : ''} title="Select (S)" onClick={() => st.setTool({ kind: 'select' })}>
+        <button className={tool.kind === 'select' ? 'on' : ''} title="Select (S)" aria-label="Select" onClick={() => st.setTool({ kind: 'select' })}>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden>
             <path d="M3 2l9 5.2-4 1.1-1.6 3.9z" />
           </svg>
-          Select
+          <span className="fb-tooltext">Select</span>
         </button>
-        <button className={tool.kind === 'wire' ? 'on' : ''} title="Wire (W)" onClick={() => st.setTool({ kind: 'wire' })}>
+        <button className={tool.kind === 'wire' ? 'on' : ''} title="Wire (W)" aria-label="Wire" onClick={() => st.setTool({ kind: 'wire' })}>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
             <path d="M3 12C3 5 13 11 13 4" />
           </svg>
-          Wire
+          <span className="fb-tooltext">Wire</span>
         </button>
       </div>
     </div>
