@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/brand/flatbread-lockup-white.svg" />
+    <img src="public/brand/flatbread-lockup-charcoal.svg" alt="flatbread" width="420" />
+  </picture>
+</p>
+
 # Flatbread
 
 A digital breadboard simulator for 74LS logic that runs in the browser. You build

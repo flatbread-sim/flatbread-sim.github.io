@@ -1,0 +1,14 @@
+{
+  "name": "Flatbread",
+  "short_name": "Flatbread",
+  "description": "A 74LS breadboard logic simulator in the browser.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1f2124",
+  "theme_color": "#1f2124",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

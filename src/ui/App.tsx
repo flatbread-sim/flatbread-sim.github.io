@@ -1,3 +1,4 @@
+import { WORD_D, WORD_H, WORD_W } from './brandWord';
 import { FileActions, useSharedBench } from './FileActions';
 import { useEffect, useState } from 'react';
 import { BoardView } from './board/BoardView';
@@ -40,11 +41,20 @@ export function App() {
   );
 }
 
+/** The word half of the horizontal lockup: text ink height is 0.523 of the gate's (John's proportions). */
+function Wordmark({ height = 13.6 }: { height?: number }) {
+  return (
+    <svg className="fb-wordmark" width={(height * WORD_W) / WORD_H} height={height} viewBox={`0 0 ${WORD_W} ${WORD_H}`} fill="currentColor" role="img" aria-label="flatbread">
+      <path d={WORD_D} />
+    </svg>
+  );
+}
+
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <div className="fb-brand">
       <Logo />
-      {!compact && <span>flatbread</span>}
+      {!compact && <Wordmark />}
     </div>
   );
 }
