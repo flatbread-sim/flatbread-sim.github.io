@@ -9,7 +9,7 @@ import { LabPalette } from './lab/LabPalette';
 import { LabPanel } from './lab/LabPanel';
 import { LabView } from './lab/LabView';
 import { useLab } from './lab/labStore';
-import { FloatingSetting, Logo, ModeSwitch, PowerPill, RunControls, SettingsMenu, BenchAdd, ThemeSetting, WiresFollowSetting, NetHighlightSetting, ToolSwitch, UndoRedo, WireColorTray, WireStyleSwitch } from './TopBar';
+import { FloatingSetting, Logo, ModeSwitch, RunControls, SettingsMenu, BenchAdd, ThemeSetting, WiresFollowSetting, NetHighlightSetting, ToolSwitch, UndoRedo, WireColorTray, WireStyleSwitch } from './TopBar';
 
 function useNarrow() {
   const q = '(max-width: 820px)';
@@ -77,7 +77,6 @@ function DesktopLayout() {
         <div className="fb-top-right">
           <UndoRedo />
           <SettingsMenu />
-          <PowerPill />
         </div>
       </header>
       <div className="fb-main">
@@ -194,7 +193,6 @@ function PhoneBench() {
         <ModeSwitch compact />
         <div className="fb-top-right">
           <RunControls compact />
-          <PowerPill />
         </div>
       </header>
       <section className="fb-bench" aria-label="Bench">

@@ -52,30 +52,20 @@ export function RunControls({ compact = false }: { compact?: boolean }) {
         </button>
       )}
       {!compact && (
-        <div className="fb-seg" role="group" aria-label="Clock speed">
-          {[0.5, 1, 2, 4, 8, 32, 128].map((h) => (
-            <button key={h} className={hz === h ? 'on' : ''} onClick={() => st.setProps(clock.id, { hz: h })}>
-              {h}
-            </button>
+        <select className="fb-hz" aria-label="Clock speed" value={HZ.includes(hz) ? hz : ''} onChange={(e) => st.setProps(clock.id, { hz: Number(e.target.value) })}>
+          {!HZ.includes(hz) && <option value="">{hz} Hz</option>}
+          {HZ.map((h) => (
+            <option key={h} value={h}>
+              {h} Hz
+            </option>
           ))}
-          <span className="fb-seg-unit">Hz</span>
-        </div>
+        </select>
       )}
     </div>
   );
 }
 
-export function PowerPill() {
-  const charger = useStore((s) => s.circuit.parts.find((p) => p.type === 'charger'));
-  if (!charger) return null;
-  const on = charger.props?.plugged !== false;
-  return (
-    <button className="fb-pill" aria-pressed={on} onClick={() => useStore.getState().setProps(charger.id, { plugged: !on })} title="Plug or unplug the charger">
-      <span className="dot" style={{ background: on ? 'var(--accent)' : '#5C6370' }} />
-      {on ? '5 V on' : 'Unplugged'}
-    </button>
-  );
-}
+const HZ = [0.5, 1, 2, 4, 8, 32, 128];
 
 /** Bench or gate lab. */
 export function ModeSwitch({ compact = false }: { compact?: boolean }) {
