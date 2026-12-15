@@ -1,16 +1,10 @@
 import type { Circuit } from '../engine/circuit';
 
 /**
- * The next friendly id: u1, u2… for chips, d1… for LEDs. Always one past the
- * highest on the bench, so a gap left by a removed part is never refilled and
- * numbers keep the order parts were added in.
+ * The next friendly id: u1, u2… for chips, d1… for LEDs. Takes the lowest
+ * free number, so a gap left by a removed part is filled again.
  */
 export function nextId(prefix: string, circuit: Circuit): string {
-  const re = new RegExp(`^${prefix}(\\d+)$`);
-  let top = 0;
-  for (const p of circuit.parts) {
-    const m = re.exec(p.id);
-    if (m) top = Math.max(top, Number(m[1]));
-  }
-  return `${prefix}${top + 1}`;
+  const used = new Set(circuit.parts.map((p) => p.id));
+  for (let n = 1; ; n++) if (!used.has(`${prefix}${n}`)) return `${prefix}${n}`;
 }
