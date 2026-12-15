@@ -6,11 +6,8 @@ import { COLUMNS, parseHole } from '../board/breadboard';
 import { boardOf, localHoleXY, nearestHole, partPos, PITCH, ROW_Y, toBench, toLocal, type Pt } from './board/geometry';
 import { occupancy } from './store';
 
-/** The next free friendly id: u1, u2… for chips, d1… for LEDs. */
-export function nextId(prefix: string, circuit: Circuit): string {
-  const used = new Set(circuit.parts.map((p) => p.id));
-  for (let n = 1; ; n++) if (!used.has(`${prefix}${n}`)) return `${prefix}${n}`;
-}
+export { nextId } from './ids';
+import { nextId } from './ids';
 
 export type PlaceKind = 'dip' | 'twoLeg' | 'module';
 
