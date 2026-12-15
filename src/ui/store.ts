@@ -123,7 +123,7 @@ document.documentElement.dataset.theme = prefs.theme;
 /** The one simulator. React reads from it on each animation frame. */
 export const sim = new Simulator(simCircuit(initial), registry, { floating: prefs.floating });
 
-export type Mode = 'bench' | 'lab';
+export type Mode = 'bench' | 'lab' | 'learn';
 
 interface Store extends Prefs {
   /** The breadboard bench, or the gate lab where custom chips are built. */

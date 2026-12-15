@@ -80,6 +80,9 @@ export function ModeSwitch({ compact = false }: { compact?: boolean }) {
       <button role="tab" aria-selected={mode === 'lab'} className={mode === 'lab' ? 'on' : ''} onClick={() => st.setMode('lab')}>
         {compact ? 'Lab' : 'Gate lab'}
       </button>
+      <button role="tab" aria-selected={mode === 'learn'} className={mode === 'learn' ? 'on' : ''} onClick={() => st.setMode('learn')}>
+        Learn
+      </button>
     </div>
   );
 }

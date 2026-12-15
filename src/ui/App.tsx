@@ -1,6 +1,7 @@
 import { WORD_D, WORD_H, WORD_W } from './brandWord';
 import { FileActions, useSharedBench } from './FileActions';
 import { Gallery } from './Gallery';
+import { Learn } from './learn/Learn';
 import { useEffect, useState } from 'react';
 import { BoardView } from './board/BoardView';
 import { useSimLoop } from './frame';
@@ -63,6 +64,19 @@ function Brand({ compact = false }: { compact?: boolean }) {
 
 function DesktopLayout() {
   const mode = useStore((s) => s.mode);
+  if (mode === 'learn')
+    return (
+      <div className="fb-app">
+        <header className="fb-top">
+          <Brand />
+          <ModeSwitch />
+          <div className="fb-top-right">
+            <SettingsMenu />
+          </div>
+        </header>
+        <Learn />
+      </div>
+    );
   if (mode === 'lab')
     return (
       <div className="fb-app">
@@ -201,6 +215,16 @@ function PhoneLab() {
 
 function PhoneLayout() {
   const mode = useStore((s) => s.mode);
+  if (mode === 'learn')
+    return (
+      <div className="fb-app phone">
+        <header className="fb-top">
+          <Brand compact />
+          <ModeSwitch compact />
+        </header>
+        <Learn phone />
+      </div>
+    );
   return mode === 'lab' ? <PhoneLab /> : <PhoneBench />;
 }
 
