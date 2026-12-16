@@ -171,10 +171,12 @@ type Sheet = 'lesson' | 'parts' | 'inspect' | 'timing' | 'settings';
 /** On a phone the current lesson step rides along the top of the bench. */
 function LessonStrip({ onOpen }: { onOpen: () => void }) {
   const id = useLesson((s) => s.active);
+  const reached = useLesson((s) => s.reached);
   const circuit = useStore((s) => s.circuit);
   const l = id ? lessonById(id) : undefined;
   if (!l) return null;
   const at = currentStep(l, circuit);
+  void reached;
   const text = at < l.steps.length ? l.steps[at].text.replace(/\*\*/g, '') : 'Every part is in. Check it works.';
   return (
     <button className="fb-lesson-strip" onClick={onOpen}>

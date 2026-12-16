@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Circuit } from '../src/engine/circuit';
 import { expandCircuit } from '../src/lab/expand';
-import { applyStep, LESSONS, runCheck, stepState } from '../src/ui/learn/lessons';
+import { applyStep, LESSONS, runCheck, stepState, tourStepMet } from '../src/ui/learn/lessons';
+import { Simulator } from '../src/engine/simulator';
 import { registry } from './helpers';
 
 const firstTodo = (l: (typeof LESSONS)[number], c: Circuit) => l.steps.findIndex((s) => stepState(c, s) !== 'done');
 
 describe('guided lessons', () => {
-  for (const l of LESSONS) {
+  for (const l of LESSONS.filter((x) => !x.tour)) {
     it(`${l.n}. ${l.title}: Show me builds it one step at a time`, () => {
       let c = l.start();
       expect(firstTodo(l, c)).toBe(0);
@@ -45,6 +46,37 @@ describe('guided lessons', () => {
       expect(runCheck(l, c, (x) => x, registry).every((x) => x.ok)).toBe(false);
     });
   }
+
+  for (const l of LESSONS.filter((x) => x.tour))
+    it(`${l.n}. ${l.title}: doing each step in turn ticks it, and the last one happens`, () => {
+      let c = l.start();
+      const sim = new Simulator(c, registry);
+      const run = (ns: number) => {
+        for (let i = 0; i < 40; i++) sim.advance(ns / 40);
+      };
+      run(1e6);
+      const pin = (part: string, name: string) => sim.pinValue(part, name);
+      l.steps.forEach((s, i) => {
+        const t = s.target;
+        if (t.kind === 'props') {
+          c = applyStep(c, s);
+          sim.setProps(t.part, t.props);
+          run(1e6);
+          expect(tourStepMet(c, s, pin), `step ${i + 1}`).toBe(true);
+        } else if (t.kind === 'press') {
+          c = { ...c, parts: c.parts.map((p) => (p.id === t.part ? { ...p, props: { ...p.props, pressed: true } } : p)) };
+          sim.setProps(t.part, { pressed: true });
+          run(1e6);
+          expect(tourStepMet(c, s, pin)).toBe(true);
+          sim.setProps(t.part, { pressed: false });
+          c = { ...c, parts: c.parts.map((p) => (p.id === t.part ? { ...p, props: { ...p.props, pressed: false } } : p)) };
+          run(1e6);
+        } else if (t.kind === 'watch') {
+          for (let k = 0; k < 60 && !tourStepMet(c, s, pin); k++) run(1e9 / 32);
+          expect(tourStepMet(c, s, pin), 'the watched result').toBe(true);
+        }
+      });
+    });
 
   it('a backwards LED is spotted and Show me turns it round', () => {
     const l = LESSONS[0];

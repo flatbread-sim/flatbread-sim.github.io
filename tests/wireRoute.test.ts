@@ -33,7 +33,7 @@ it('curved jumpers go around chips, not over them', () => {
       if (samplePath(d).some((p) => rs.some((r) => p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1))) { bad++; }
     }
     // A jumper whose only way round is the far end of a packed row of chips hops over instead.
-    const allowed: Record<string, number> = { sap1: 15, bus: 4, alu: 2, seg: 2, chain: 1 };
+    const allowed: Record<string, number> = { sap1: 15, sap1prog: 15, bus: 4, alu: 2, seg: 2, chain: 1 };
     expect(bad, id).toBeLessThanOrEqual(allowed[id] ?? 0);
   }
 });

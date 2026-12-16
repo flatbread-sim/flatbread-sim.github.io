@@ -4,6 +4,7 @@ import type { Circuit, PartInstance } from '../../engine/circuit';
 import { Simulator, type FloatingPolicy } from '../../engine/simulator';
 import { allParts } from '../../parts/registry';
 import { Kit } from '../examples/kit';
+import { sap1Circuit } from '../examples/sap1';
 import { railNearFree } from '../starter';
 import { nextId } from '../ids';
 
@@ -17,7 +18,13 @@ export type Target =
   /** A part whose legs sit in these holes' strips (a chip: these exact holes). */
   | { kind: 'part'; type: string; pins: Record<string, HoleId>; props?: Record<string, unknown> }
   /** A jumper joining the strips of two holes, either way round. */
-  | { kind: 'wire'; a: HoleId; b: HoleId; color: string };
+  | { kind: 'wire'; a: HoleId; b: HoleId; color: string }
+  /** Tour steps, on a finished build. A switch or toggle set just so: */
+  | { kind: 'props'; part: string; props: Record<string, unknown> }
+  /** A button pressed. */
+  | { kind: 'press'; part: string }
+  /** Something to watch happen: a test on pin values. */
+  | { kind: 'watch'; test: (pin: (part: string, pin: string) => string) => boolean };
 
 export interface Step {
   /** What to do, with **bold** for names. */
@@ -48,6 +55,8 @@ export interface Lesson {
   cases: Case[];
   /** Run the cases in order on one powered-up circuit, for builds that remember. */
   sequential?: boolean;
+  /** A tour of a finished build: steps tick in order, and there are no cases to check. */
+  tour?: boolean;
   nowTry: string;
 }
 
@@ -1088,10 +1097,62 @@ function ramLesson(): Lesson {
   };
 }
 
-export const LESSONS: Lesson[] = [firstLight(), switches(), firstChip(), andOr(), nandOr(), parity(), halfAdder(), fullAdder(), fourBitAdder(), mux(), srLatch(), flipFlop(), rippleCounter(), counter161(), decoder(), sevenSegment(), register173(), aluLesson(), ramLesson()];
+
+function programSap(): Lesson {
+  const bits = (n: number, w: number) => Array.from({ length: w }, (_, i) => ((n >> i) & 1) === 1);
+  const which = (n: number) => {
+    const on = [1, 2, 3, 4, 5, 6, 7, 8].filter((i) => (n >> (i - 1)) & 1);
+    return on.length ? `switches **${on.join(', ')}** on, the rest off` : 'every switch **off**';
+  };
+  const bin = (n: number, w: number) => n.toString(2).padStart(w, '0').replace(/(\d{4})(?=\d)/, '$1 ');
+  const words: Array<[number, number, string, string]> = [
+    [0, 0x57, 'LDI 7', 'The high half, 0101, is 5: **LDI**, load immediate. The low half, 0111, is the number to load: 7.'],
+    [1, 0xe0, 'OUT', '1110 is E: **OUT**, copy the A register to the display.'],
+    [2, 0xf0, 'HLT', '1111 is F: **HLT**, stop the clock.'],
+  ];
+  const steps: Step[] = [
+    { text: 'Turn on the **PROG** toggle, on the left of the top-left board.', why: 'In program mode the RAM takes its address and data from the DIP switches, and the WRITE button stores them.', target: { kind: 'props', part: 'prog', props: { on: true } } },
+  ];
+  for (const [addr, byte, name, why] of words) {
+    steps.push(
+      { text: `Set the **4-way address switch** to **${bin(addr, 4)}**: ${which(addr)}.`, why: addr === 0 ? 'Programs start at address 0. Switch 1 is the lowest bit.' : `Address ${addr}, the next byte.`, target: { kind: 'props', part: 'sw1', props: { on: bits(addr, 4) } } },
+      { text: `Set the **8-way data switch** to **${bin(byte, 8)}** (${name}): ${which(byte)}.`, why, target: { kind: 'props', part: 'sw2', props: { on: bits(byte, 8) } } },
+      { text: 'Press **WRITE**.', why: `That stores ${name} at address ${addr}. The RAM LEDs on the bottom-left board show it.`, target: { kind: 'press', part: 'write' } },
+    );
+  }
+  steps.push(
+    { text: 'Turn **PROG** off.', why: 'The computer takes the RAM back.', target: { kind: 'props', part: 'prog', props: { on: false } } },
+    { text: 'Turn **RESET** on…', why: 'Reset clears the program counter and the registers…', target: { kind: 'props', part: 'reset', props: { on: true } } },
+    { text: '…and off again.', why: '…so the computer starts again from address 0, running your program.', target: { kind: 'props', part: 'reset', props: { on: false } } },
+    {
+      text: 'Watch the display on the right-hand column: it shows **7**, and the clock stops.',
+      why: 'Fetch, decode, execute, three times over: LDI put 7 in A, OUT showed it, HLT stopped the clock.',
+      target: { kind: 'watch', test: (pin) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => (pin('u35', `Q${n}`) === '1' ? 1 << (n - 1) : 0)).reduce((a, b) => a + b, 0) === 7 },
+    },
+  );
+  return {
+    id: 'sap1prog',
+    n: 20,
+    level: 5,
+    title: 'SAP-1: load a program',
+    blurb: 'Key a program in by hand and run it',
+    intro: [
+      'This is the whole computer: every chip from the earlier lessons, wired together. Its RAM is empty. You’ll key in a three-instruction program, one byte at a time, the way the first computers were programmed: with switches.',
+      'Each byte is an instruction: the high four bits say what to do, the low four bits say what with. The steps tick off as you go.',
+    ],
+    start: () => sap1Circuit(new Array(16).fill(0)),
+    steps,
+    outputs: [],
+    cases: [],
+    tour: true,
+    nowTry: 'Make it count: change address 1 to **0010 1111** (ADD 15), address 2 to **1110 0000** (OUT), address 3 to **0110 0001** (JMP 1), and address 15 to 1. Then reset and watch it count up from 7.',
+  };
+}
+
+export const LESSONS: Lesson[] = [firstLight(), switches(), firstChip(), andOr(), nandOr(), parity(), halfAdder(), fullAdder(), fourBitAdder(), mux(), srLatch(), flipFlop(), rippleCounter(), counter161(), decoder(), sevenSegment(), register173(), aluLesson(), ramLesson(), programSap()];
 
 /** Planned lessons not built yet, shown greyed in the list. */
-export const COMING = ['SAP-1: load a program'];
+export const COMING: string[] = [];
 
 // ------------------------------------------------------------------ progress
 
@@ -1111,6 +1172,7 @@ function partMatches(p: PartInstance, t: Extract<Target, { kind: 'part' }>): 'ye
 /** Is this step on the bench? An LED in the right holes but the wrong way round counts as 'backwards'. */
 export function stepState(c: Circuit, step: Step): 'done' | 'backwards' | 'todo' {
   const t = step.target;
+  if (t.kind === 'props' || t.kind === 'press' || t.kind === 'watch') return 'todo';
   if (t.kind === 'wire') {
     const a = stripKey(t.a);
     const b = stripKey(t.b);
@@ -1123,6 +1185,7 @@ export function stepState(c: Circuit, step: Step): 'done' | 'backwards' | 'todo'
       : 'todo';
   }
   let back = false;
+  if (t.kind !== 'part') return 'todo';
   for (const p of c.parts) {
     const m = partMatches(p, t);
     if (m === 'yes') return 'done';
@@ -1131,8 +1194,29 @@ export function stepState(c: Circuit, step: Step): 'done' | 'backwards' | 'todo'
   return back ? 'backwards' : 'todo';
 }
 
-/** The holes to highlight for a step: where the legs or wire ends go. */
-export const stepHoles = (step: Step): HoleId[] => (step.target.kind === 'wire' ? [step.target.a, step.target.b] : Object.values(step.target.pins));
+/** The holes to highlight for a step: where the legs or wire ends go, or the part to use. */
+export function stepHoles(step: Step, c: Circuit): HoleId[] {
+  const t = step.target;
+  if (t.kind === 'wire') return [t.a, t.b];
+  if (t.kind === 'part') return Object.values(t.pins);
+  if (t.kind === 'watch') return [];
+  const p = c.parts.find((x) => x.id === t.part);
+  return p ? Object.values(p.pins) : [];
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Is a tour step's condition met right now? */
+export function tourStepMet(c: Circuit, step: Step, pin: (part: string, pin: string) => string): boolean {
+  const t = step.target;
+  if (t.kind === 'props') {
+    const p = c.parts.find((x) => x.id === t.part);
+    return !!p && Object.entries(t.props).every(([k, v]) => same(p.props?.[k] ?? (Array.isArray(v) ? v.map(() => false) : false), v));
+  }
+  if (t.kind === 'press') return c.parts.find((x) => x.id === t.part)?.props?.pressed === true;
+  if (t.kind === 'watch') return t.test(pin);
+  return false;
+}
 
 /** A free hole in the same strip as `h`, or `h` itself if nothing better. */
 function freeIn(h: HoleId, occ: Set<string>): HoleId | null {
@@ -1150,6 +1234,11 @@ function freeIn(h: HoleId, occ: Set<string>): HoleId | null {
 
 /** "Show me": the bench with this step done for you. Unchanged if the holes are taken. */
 export function applyStep(c: Circuit, step: Step): Circuit {
+  if (step.target.kind === 'props') {
+    const t = step.target;
+    return { ...c, parts: c.parts.map((p) => (p.id === t.part ? { ...p, props: { ...(p.props ?? {}), ...t.props } } : p)) };
+  }
+  if (step.target.kind === 'press' || step.target.kind === 'watch') return c;
   const occ = new Set<string>();
   for (const p of c.parts) for (const x of Object.values(p.pins)) occ.add(x);
   for (const w of c.wires) occ.add(w.a), occ.add(w.b);
@@ -1165,6 +1254,7 @@ export function applyStep(c: Circuit, step: Step): Circuit {
     while (used.has(`w${n}`)) n++;
     return { ...c, wires: [...c.wires, { id: `w${n}`, a, b, color: t.color }] };
   }
+  if (t.kind !== 'part') return c;
   const def = defs.get(t.type)!;
   let pins: Record<string, HoleId>;
   if (def.package.kind === 'dip') {

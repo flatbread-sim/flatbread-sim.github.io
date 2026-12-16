@@ -359,8 +359,9 @@ export function BoardView() {
   // The lesson's next step: its holes pulse on the board.
   const lessonId = useLesson((s) => s.active);
   const lesson = lessonId ? lessonById(lessonId) : undefined;
+  useLesson((s) => s.reached);
   const stepAt = lesson ? currentStep(lesson, circuit) : 0;
-  const targets = lesson && stepAt < lesson.steps.length ? stepHoles(lesson.steps[stepAt]) : [];
+  const targets = lesson && stepAt < lesson.steps.length ? stepHoles(lesson.steps[stepAt], circuit) : [];
   const ghost = ghostFor();
 
   function ghostFor(): Candidate | null {

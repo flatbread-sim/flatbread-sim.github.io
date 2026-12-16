@@ -16,6 +16,7 @@ const bitsOf = (v: boolean | boolean[]) => (Array.isArray(v) ? [...v].reverse().
 export function LessonPanel() {
   const id = useLesson((s) => s.active);
   const done = useLesson((s) => s.done);
+  const reached = useLesson((s) => s.reached);
   const circuit = useStore((s) => s.circuit);
   const floating = useStore((s) => s.floating);
   const [results, setResults] = useState<CaseResult[] | null>(null);
@@ -36,9 +37,16 @@ export function LessonPanel() {
   };
   const showMe = () => {
     const step = lesson.steps[at];
-    if (step) useStore.getState().edit((c) => applyStep(c, step));
+    if (!step) return;
+    const t = step.target;
+    const st = useStore.getState();
+    if (t.kind === 'props') st.setProps(t.part, t.props);
+    else if (t.kind === 'press') {
+      st.setProps(t.part, { pressed: true });
+      setTimeout(() => useStore.getState().setProps(t.part, { pressed: false }), 200);
+    } else if (t.kind !== 'watch') st.edit((c) => applyStep(c, step));
   };
-  const inputs = Object.keys(lesson.cases[0].inputs);
+  const inputs = Object.keys(lesson.cases[0]?.inputs ?? {});
 
   return (
     <div className="fb-lesson">
@@ -58,7 +66,7 @@ export function LessonPanel() {
       ))}
       <ol className="fb-steps">
         {lesson.steps.map((s, i) => {
-          const state = stepState(circuit, s);
+          const state = lesson.tour ? (i < reached ? 'done' : 'todo') : stepState(circuit, s);
           const cur = i === at;
           return (
             <li key={i} className={`${state === 'done' ? 'done' : ''}${cur ? ' cur' : ''}`}>
@@ -69,7 +77,7 @@ export function LessonPanel() {
                 <Rich text={s.text} />
                 {cur && state === 'backwards' && <p className="fb-step-warn">That LED is in backwards: select it and press Flip.</p>}
                 {cur && <p className="fb-step-why">{s.why}</p>}
-                {cur && (
+                {cur && s.target.kind !== 'watch' && (
                   <button className="fb-btn fb-step-show" onClick={showMe}>
                     Show me
                   </button>
@@ -79,7 +87,20 @@ export function LessonPanel() {
           );
         })}
       </ol>
-      {all && (
+      {all && lesson.tour && (
+        <div className="fb-lesson-check">
+          <div className="fb-lesson-done">
+            <p>
+              <b>It works.</b> You programmed a computer with switches.
+            </p>
+            <p className="fb-label">Now try (optional)</p>
+            <p>
+              <Rich text={lesson.nowTry} />
+            </p>
+          </div>
+        </div>
+      )}
+      {all && !lesson.tour && (
         <div className="fb-lesson-check">
           <p>
             <b>Every part is in.</b> Flick the inputs and watch, or let Flatbread try every case.

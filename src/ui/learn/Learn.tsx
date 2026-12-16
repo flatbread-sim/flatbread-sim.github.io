@@ -107,7 +107,7 @@ export function Learn({ phone = false }: { phone?: boolean }) {
           </li>
         ))}
       </ol>
-      <p className="fb-learn-soon">Greyed lessons are on the way.</p>
+      {COMING.length > 0 && <p className="fb-learn-soon">Greyed lessons are on the way.</p>}
     </nav>
   );
   if (phone) {
