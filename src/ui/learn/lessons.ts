@@ -356,6 +356,7 @@ function planner(start: Circuit) {
   const chips = new Map<string, { type: string; pins: Record<string, HoleId> }>();
   const self = {
     tap,
+    claim: (...xs: HoleId[]) => xs.forEach((x) => used.add(x)),
     railFree,
     /** Place a chip with pin 1 at e<col>, and the two steps that power it. */
     chip(name: string, type: string, col: number, why: string): Step[] {
@@ -721,19 +722,376 @@ function flipFlop(): Lesson {
   };
 }
 
-export const LESSONS: Lesson[] = [firstLight(), switches(), firstChip(), andOr(), nandOr(), parity(), halfAdder(), fullAdder(), fourBitAdder(), mux(), srLatch(), flipFlop()];
+/** Press-and-release cases for a button clock: each press is a rising edge, then a falling one. */
+function presses(n: number, out: (count: number) => boolean[], extra: Record<string, boolean | boolean[]> = {}): Case[] {
+  const cases: Case[] = [{ inputs: { ...extra, k: false }, lit: out(0) }];
+  for (let i = 1; i <= n; i++) {
+    cases.push({ inputs: { ...extra, k: true }, lit: out(i) });
+    cases.push({ inputs: { ...extra, k: false }, lit: out(i) });
+  }
+  return cases;
+}
+const bitsOf4 = (n: number) => [0, 1, 2, 3].map((i) => ((n >> i) & 1) === 1);
+
+function rippleCounter(): Lesson {
+  const start = bench([['k', 'button', 'CLOCK']]);
+  const P = planner(start());
+  const steps: Step[] = [...P.chip('u', '74LS74', 10, 'Two D flip-flops: one for each bit.')];
+  const p = (n: string) => P.pin('u', n);
+  for (const n of ['1CLR', '1PRE', '2CLR', '2PRE'])
+    steps.push(P.tie(p(n).hole, 'hi', (x) => `Wire **${x}** to the **red + rail**: ${p(n).label} must stay high.`, 'Clear and preset are active low. Held high, the clock is in charge.'));
+  steps.push(
+    P.link(p('1QN').hole, p('1D').hole, (a, b) => `Wire **${a}** (1QN, not Q) to **${b}**, ${p('1D').label}.`, 'Feeding a flip-flop its own opposite makes it flip on every clock edge.', 'orange'),
+    P.link('k.OUT', p('1CLK').hole, (_, b) => `Wire the **CLOCK button** to **${b}**, ${p('1CLK').label}.`, 'The first flip-flop flips on every press: the ones bit.', 'white'),
+    P.link(p('2QN').hole, p('2D').hole, (a, b) => `Wire **${a}** (2QN) to **${b}**, ${p('2D').label}.`, 'The second flip-flop is wired to flip too…', 'orange'),
+    P.link(p('1QN').hole, p('2CLK').hole, (a, b) => `Wire **${a}** (1QN) to **${b}**, ${p('2CLK').label}.`, '…but its clock is the first one’s not-Q. That rises when the first bit falls from 1 to 0, exactly when a carry happens.', 'yellow'),
+    ...P.led(30, p('2Q').hole, 'bit 2', 'The twos bit.'),
+    ...P.led(35, p('1Q').hole, 'bit 1', 'The ones bit.'),
+  );
+  return {
+    id: 'ripple',
+    n: 13,
+    level: 3,
+    title: 'Ripple counter: count to four',
+    blurb: 'Two flip-flops count your clock presses',
+    intro: [
+      'A flip-flop fed its own opposite **toggles** on every clock edge, so its output runs at half the clock’s speed. That is a divide-by-two.',
+      'Chain two, each one clocking the next, and they count in binary: 00, 01, 10, 11, then back to 00. The carry **ripples** from one to the next.',
+    ],
+    start,
+    steps,
+    outputs: [
+      { name: 'Bit 2', at: h('f', 30) },
+      { name: 'Bit 1', at: h('f', 35) },
+    ],
+    sequential: true,
+    cases: presses(5, (n) => [(n & 2) !== 0, (n & 1) !== 0]),
+    nowTry: 'Swap the button for a **Clock module** from the palette, wired to the same hole. Add both Q pins to the timing view and watch each bit run at half the speed of the one before.',
+  };
+}
+
+function counter161(): Lesson {
+  const start = bench([['k', 'button', 'CLOCK']]);
+  const P = planner(start());
+  const steps: Step[] = [...P.chip('u', '74LS161', 10, 'A 4-bit counter in one chip: four flip-flops plus the logic to count.')];
+  const p = (n: string) => P.pin('u', n);
+  const ties: Array<[string, string]> = [
+    ['CLR', 'Clear is active low: high lets it count.'],
+    ['LOAD', 'Load is active low too: high means count, don’t load.'],
+    ['ENP', 'The two enables must both be high to count…'],
+    ['ENT', '…ENT also lets the carry out (RCO) work when chips are chained.'],
+  ];
+  for (const [n, why] of ties) steps.push(P.tie(p(n).hole, 'hi', (x) => `Wire **${x}** to the **red + rail**: ${p(n).label}.`, why));
+  steps.push(P.link('k.OUT', p('CLK').hole, (_, b) => `Wire the **CLOCK button** to **${b}**, ${p('CLK').label}.`, 'Each press is one count.', 'white'));
+  const leds: Array<[string, number]> = [
+    ['QD', 30],
+    ['QC', 33],
+    ['QB', 36],
+    ['QA', 39],
+  ];
+  for (const [q, col] of leds) steps.push(...P.led(col, p(q).hole, q, q === 'QA' ? 'QA is the lowest bit: the rightmost LED.' : `${q}, read left to right as a binary number.`));
+  return {
+    id: 'count161',
+    n: 14,
+    level: 3,
+    title: 'Counting with a 74LS161',
+    blurb: 'A whole 4-bit counter in one chip',
+    intro: [
+      'The **74LS161** does what your ripple counter did, for four bits, with every bit changing on the same clock edge. It counts 0 to 15 and rolls over.',
+      'It can also load a starting number and chain to more 161s for longer counts. Here you’ll just let it count.',
+    ],
+    start,
+    steps,
+    outputs: leds.map(([q, col]) => ({ name: q, at: h('f', col) })),
+    sequential: true,
+    cases: presses(6, (n) => [3, 2, 1, 0].map((i) => ((n >> i) & 1) === 1)),
+    nowTry: 'The inputs **A to D** are unused. Wire **A** high, then pull **LOAD** low for one press: the counter jumps to 1. That is how a computer’s program counter jumps.',
+  };
+}
+
+function decoder(): Lesson {
+  const start = () => {
+    const k = new Kit();
+    k.board(B, 'Main board', 0, 0);
+    k.charger(B);
+    k.input('a', 'toggle', 'A', 0);
+    k.input('b', 'toggle', 'B', 1);
+    k.input('c', 'toggle', 'C', 2);
+    k.skip(B, 23);
+    k.bar('bar', B, ['~Y7', '~Y6', '~Y5', '~Y4', '~Y3', '~Y2', '~Y1', '~Y0', null, null]);
+    return k.done();
+  };
+  const c0 = start();
+  const bar = c0.parts.find((x) => x.id === 'bar')!;
+  const P = planner(c0);
+  const steps: Step[] = [...P.chip('u', '74LS138', 8, 'Three inputs choose one of eight outputs.')];
+  const p = (n: string) => P.pin('u', n);
+  steps.push(
+    P.tie(p('G1').hole, 'hi', (x) => `Wire **${x}** to the **red + rail**: ${p('G1').label} is an enable, active high.`, 'The 138 has three enables, so chips can be stacked to decode more bits.'),
+    P.tie(p('G2A').hole, 'lo', (x) => `Wire **${x}** to the **blue − rail**: ${p('G2A').label} is active low.`, 'Both of the active-low enables go to ground…'),
+    P.tie(p('G2B').hole, 'lo', (x) => `Wire **${x}** to the **blue − rail**: ${p('G2B').label}.`, '…and the chip is switched on.'),
+    P.link('a.OUT', p('A').hole, (_, b) => `Wire **toggle A** to **${b}**, ${p('A').label}, the lowest bit.`, 'A, B and C make a number from 0 to 7.'),
+    P.link('b.OUT', p('B').hole, (_, b) => `Wire **toggle B** to **${b}**, ${p('B').label}.`, 'B is worth 2.', 'blue'),
+    P.link('c.OUT', p('C').hole, (_, b) => `Wire **toggle C** to **${b}**, ${p('C').label}.`, 'C is worth 4.', 'white'),
+  );
+  for (let i = 0; i < 8; i++) {
+    const y = p(`Y${i}`);
+    const k = bar.pins[`K${8 - i}`];
+    steps.push(P.link(y.hole, k, (a, b) => `Wire **${a}**, ${y.label}, to **${b}**, the LED bar’s segment ${8 - i}.`, i === 0 ? 'The outputs are active low: the selected one goes to 0. The bar’s LEDs have +5 V on the other leg, so a low output lights its LED.' : `Output ${i}.`, 'green'));
+  }
+  const cases: Case[] = [];
+  for (let n = 0; n < 8; n++) cases.push({ inputs: { a: (n & 1) > 0, b: (n & 2) > 0, c: (n & 4) > 0 }, lit: [7, 6, 5, 4, 3, 2, 1, 0].map((i) => i === n) });
+  return {
+    id: 'decoder',
+    n: 15,
+    level: 4,
+    title: 'Decoder: one of eight',
+    blurb: 'A 74LS138 lights the LED for a number',
+    intro: [
+      'A **decoder** turns a binary number into one active line: 3 bits in, 8 outputs, and exactly one of them on.',
+      'Computers use decoders to pick which chip or which instruction step is active. The **LED bar** is in place already, with +5 V on its anodes.',
+    ],
+    start,
+    steps,
+    outputs: [7, 6, 5, 4, 3, 2, 1, 0].map((i) => ({ name: `Y${i}`, at: bar.pins[`A${8 - i}`] })),
+    cases,
+    nowTry: 'Pull **G1** low instead of high. Every LED goes dark: a disabled decoder selects nothing.',
+  };
+}
+
+function sevenSegment(): Lesson {
+  const start = () => {
+    const k = new Kit();
+    k.board(B, 'Main board', 0, 0);
+    k.charger(B);
+    k.switches('sw', B, ['A', 'B', 'C', 'D', 'E', 'F', 'G'], 'yellow', 1);
+    return k.done();
+  };
+  const c0 = start();
+  const sw = c0.parts.find((x) => x.id === 'sw')!;
+  const P = planner(c0);
+  const seg = { kind: 'part' as const, type: '7seg', pins: dipHoles(defs.get('7seg')!, B, 25) };
+  const steps: Step[] = [{ text: 'Place a **7-segment display** with **pin 1 in e25**.', why: 'Seven LEDs in one package, one per bar of the digit, plus a decimal point.', target: seg }];
+  P.claim(...Object.values(seg.pins));
+  const com = seg.pins.COM;
+  steps.push(P.tie(com, 'lo', (x) => `Wire **${x}** to the **blue − rail**: pin 3 is **COM**, the common cathode.`, 'All the segments share this one ground leg.'));
+  'ABCDEFG'.split('').forEach((s, i) => {
+    steps.push(P.link(sw.pins[String(16 - i)], seg.pins[s], (a, b) => `Wire **${a}** (switch ${i + 1}) to **${b}**, segment **${s}**.`, i === 0 ? 'Segment A is the top bar; they go round clockwise to F, with G in the middle.' : `Segment ${s}.`, 'green'));
+  });
+  const digit = (on: string) => ({ inputs: { sw: 'ABCDEFG'.split('').map((s) => on.includes(s)).concat(false) }, lit: 'ABCDEFG'.split('').map((s) => on.includes(s)) });
+  return {
+    id: 'sevenseg',
+    n: 16,
+    level: 4,
+    title: 'Seven-segment display',
+    blurb: 'Draw digits with seven switches',
+    intro: [
+      'A **7-segment display** is seven LED bars, named A to G, arranged as an 8. Light the right ones and you get any digit.',
+      'The 8-way DIP switch is wired already: switch 1 will drive segment A, switch 2 segment B, and so on.',
+    ],
+    start,
+    steps,
+    outputs: 'ABCDEFG'.split('').map((s) => ({ name: s, at: seg.pins[s] })),
+    cases: [digit('BC'), digit('ABDEG'), digit('ABCDEFG'), digit('ABC'), digit('')],
+    nowTry: 'Make every digit from 0 to 9 by hand. Then look at the **Counter on a 7-segment** template, where an EEPROM does it for you.',
+  };
+}
+
+function register173(): Lesson {
+  const start = () => {
+    const k = new Kit();
+    k.board(B, 'Main board', 0, 0);
+    k.charger(B);
+    k.input('load', 'toggle', 'LOAD (low)', 0, { on: true });
+    k.input('k', 'button', 'CLOCK', 1);
+    k.switches('sw', B, ['D1', 'D2', 'D3', 'D4'], 'yellow', 1);
+    k.skip(B, 16);
+    ['Q4', 'Q3', 'Q2', 'Q1'].forEach((q, i) => k.led(`d${11 + i}`, B, q, 'green'));
+    return k.done();
+  };
+  const c0 = start();
+  const sw = c0.parts.find((x) => x.id === 'sw')!;
+  const ledA = (id: string) => c0.parts.find((x) => x.id === id)!.pins.A;
+  const P = planner(c0);
+  const steps: Step[] = [...P.chip('u', '74LS173', 10, 'Four D flip-flops sharing one clock, with load and output controls.')];
+  const p = (n: string) => P.pin('u', n);
+  steps.push(
+    P.tie(p('M').hole, 'lo', (x) => `Wire **${x}** to the **blue − rail**: ${p('M').label} is an output enable, active low.`, 'Low on M and N lets the register drive its outputs.'),
+    P.tie(p('N').hole, 'lo', (x) => `Wire **${x}** to the **blue − rail**: ${p('N').label}.`, 'High would let go of the outputs, so another chip could use a shared bus.'),
+    P.tie(p('CLR').hole, 'lo', (x) => `Wire **${x}** to the **black − rail**: ${p('CLR').label} clears to 0 when high.`, 'This clear is active high, so it is tied low.'),
+    P.tie(p('G2').hole, 'lo', (x) => `Wire **${x}** to the **black − rail**: ${p('G2').label} is one of two load enables.`, 'The register loads only when both G1 and G2 are low.'),
+    P.link('load.OUT', p('G1').hole, (_, b) => `Wire **toggle LOAD** to **${b}**, ${p('G1').label}.`, 'With LOAD high the register ignores the clock and keeps its number.', 'white'),
+    P.link('k.OUT', p('CLK').hole, (_, b) => `Wire the **CLOCK button** to **${b}**, ${p('CLK').label}.`, 'On each press, if loading, it copies D into Q.', 'white'),
+  );
+  for (let i = 1; i <= 4; i++) {
+    const d = p(`${i}D`);
+    steps.push(P.link(sw.pins[String(9 - i)], d.hole, (a, b) => `Wire **${a}** (switch ${i}) to **${b}**, ${d.label}.`, `Data bit ${i}.`));
+  }
+  for (let i = 1; i <= 4; i++) {
+    const q = p(`${i}Q`);
+    steps.push(P.link(q.hole, ledA(`d${15 - i}`), (a, b) => `Wire **${a}**, ${q.label}, to **${b}**.`, i === 1 ? 'Q1 lights the rightmost LED.' : `Bit ${i}.`, 'green'));
+  }
+  const word = (n: number) => bitsOf4(n);
+  const shown = (n: number) => [3, 2, 1, 0].map((i) => ((n >> i) & 1) === 1);
+  return {
+    id: 'reg173',
+    n: 17,
+    level: 4,
+    title: 'Register: hold a number',
+    blurb: 'A 74LS173 keeps four bits until told to load',
+    intro: [
+      'A **register** is a row of flip-flops sharing one clock. It holds a number until you tell it to load a new one.',
+      'The **74LS173** adds two things a computer needs: load enables, so it only loads when asked, and output enables, so many registers can share one bus.',
+    ],
+    start,
+    steps,
+    outputs: ['d11', 'd12', 'd13', 'd14'].map((id, i) => ({ name: `Q${4 - i}`, at: ledA(id) })),
+    sequential: true,
+    cases: [
+      { inputs: { sw: word(10), load: false, k: false }, lit: shown(0) },
+      { inputs: { sw: word(10), load: false, k: true }, lit: shown(10) },
+      { inputs: { sw: word(10), load: true, k: false }, lit: shown(10) },
+      { inputs: { sw: word(6), load: true, k: true }, lit: shown(10) },
+      { inputs: { sw: word(6), load: true, k: false }, lit: shown(10) },
+      { inputs: { sw: word(6), load: false, k: false }, lit: shown(10) },
+      { inputs: { sw: word(6), load: false, k: true }, lit: shown(6) },
+    ],
+    nowTry: 'Pull **M** high with a wire to +5 V. The LEDs go dark: the outputs float, but the number is still inside. Put M back low and it reappears.',
+  };
+}
+
+function aluLesson(): Lesson {
+  const start = () => {
+    const k = new Kit();
+    k.board(B, 'Main board', 0, 0);
+    k.charger(B);
+    k.input('sub', 'toggle', 'SUBTRACT', 0);
+    k.switches('swa', B, ['A1', 'A2', 'A3', 'A4'], 'yellow', 1);
+    k.switches('swb', B, ['B1', 'B2', 'B3', 'B4'], 'blue', 5);
+    k.skip(B, 30);
+    k.led('d11', B, 'C4', 'red');
+    ['S4', 'S3', 'S2', 'S1'].forEach((s, i) => k.led(`d${12 + i}`, B, s, 'green'));
+    return k.done();
+  };
+  const c0 = start();
+  const P = planner(c0);
+  const part = (id: string) => c0.parts.find((x) => x.id === id)!;
+  const swOut = (id: string, i: number) => part(id).pins[String(8 - i)];
+  const steps: Step[] = [...P.chip('x', '74LS86', 14, 'Four XOR gates: each one passes a bit of B, or flips it.'), ...P.chip('u', '74LS283', 23, 'The adder from lesson 9.')];
+  const x = (n: string) => P.pin('x', n);
+  const u = (n: string) => P.pin('u', n);
+  steps.push(P.link('sub.OUT', x('1B').hole, (_, b) => `Wire **toggle SUBTRACT** to **${b}**, XOR ${x('1B').label}.`, 'XOR with 0 passes a bit through; XOR with 1 flips it. SUBTRACT decides which.', 'white'));
+  let prev = '1B';
+  for (const g of ['2B', '3B', '4B']) {
+    steps.push(P.link(x(prev).hole, x(g).hole, (a, b) => `Wire **${a}** to **${b}**, XOR ${x(g).label}.`, 'Every XOR gets SUBTRACT on one input, passed along from gate to gate.', 'white'));
+    prev = g;
+  }
+  steps.push(P.link(x('4B').hole, u('C0').hole, (a, b) => `Wire **${a}** to **${b}**, the adder’s ${u('C0').label}.`, 'Flipping every bit of B and adding 1 makes −B, in two’s complement. The carry in is that +1.', 'white'));
+  for (let i = 1; i <= 4; i++) {
+    steps.push(P.link(swOut('swb', i - 1), x(`${i}A`).hole, (a, b) => `Wire **${a}** (B switch ${i}) to **${b}**, XOR ${x(`${i}A`).label}.`, `Bit ${i} of B goes in…`, 'blue'));
+    steps.push(P.link(x(`${i}Y`).hole, u(`B${i}`).hole, (a, b) => `Wire **${a}** (XOR ${i}Y) to **${b}**, the adder’s ${u(`B${i}`).label}.`, '…and comes out flipped or not, into the adder.', 'orange'));
+  }
+  for (let i = 1; i <= 4; i++) steps.push(P.link(swOut('swa', i - 1), u(`A${i}`).hole, (a, b) => `Wire **${a}** (A switch ${i}) to **${b}**, ${u(`A${i}`).label}.`, `Bit ${i} of A.`));
+  const outs: Array<[string, string]> = [
+    ['S1', 'd15'],
+    ['S2', 'd14'],
+    ['S3', 'd13'],
+    ['S4', 'd12'],
+    ['C4', 'd11'],
+  ];
+  for (const [n, led] of outs) steps.push(P.link(u(n).hole, part(led).pins.A, (a, b) => `Wire **${a}**, ${u(n).label}, to **${b}**.`, n === 'C4' ? 'The carry. When subtracting, lit means no borrow: A was at least B.' : `Result bit ${n.slice(1)}.`, n === 'C4' ? 'orange' : 'green'));
+  const cases: Case[] = [
+    [5, 3, false],
+    [9, 6, false],
+    [7, 2, true],
+    [3, 5, true],
+    [8, 8, true],
+  ].map(([a, b, sub]) => {
+    const r = sub ? (a as number) + ((~(b as number)) & 15) + 1 : (a as number) + (b as number);
+    return { inputs: { swa: bitsOf4(a as number), swb: bitsOf4(b as number), sub: sub as boolean }, lit: [r >= 16, ...[3, 2, 1, 0].map((i) => ((r >> i) & 1) === 1)] };
+  });
+  return {
+    id: 'alu',
+    n: 18,
+    level: 4,
+    title: 'Add and subtract: an ALU',
+    blurb: 'XOR gates turn the adder into a subtractor',
+    intro: [
+      'An **ALU** (arithmetic logic unit) is the part of a computer that does the sums. This one adds or subtracts with one switch.',
+      'The trick is **two’s complement**: to subtract B, flip every bit of B and add 1. Four XOR gates do the flipping and the adder’s carry in adds the 1.',
+    ],
+    start,
+    steps,
+    outputs: outs
+      .slice()
+      .reverse()
+      .map(([n, led]) => ({ name: n, at: part(led).pins.A })),
+    cases,
+    nowTry: 'Work out 3 − 5. The result is 1110 with no carry: that is −2 in 4-bit two’s complement. The carry going dark is the borrow.',
+  };
+}
+
+function ramLesson(): Lesson {
+  const start = () => {
+    const k = new Kit();
+    k.board(B, 'Main board', 0, 0);
+    k.charger(B);
+    k.input('wr', 'button', 'WRITE', 0);
+    k.switches('swa', B, ['AD0', 'AD1', 'AD2', 'AD3'], 'yellow', 1);
+    k.switches('swd', B, ['DI1', 'DI2', 'DI3', 'DI4'], 'blue', 5);
+    k.skip(B, 30);
+    k.bar('bar', B, ['~Q4', '~Q3', '~Q2', '~Q1', null, null, null, null, null, null]);
+    return k.done();
+  };
+  const c0 = start();
+  const part = (id: string) => c0.parts.find((x) => x.id === id)!;
+  const swOut = (id: string, i: number) => part(id).pins[String(8 - i)];
+  const P = planner(c0);
+  const steps: Step[] = [...P.chip('i', '74LS04', 14, 'One inverter, to turn the button into the low pulse the RAM wants.'), ...P.chip('m', '74LS189', 23, 'Sixteen words of four bits: 64 bits of memory.')];
+  const i = (n: string) => P.pin('i', n);
+  const m = (n: string) => P.pin('m', n);
+  steps.push(
+    P.link('wr.OUT', i('1A').hole, (_, b) => `Wire the **WRITE button** to **${b}**, ${i('1A').label}.`, 'Pressed is high…', 'white'),
+    P.link(i('1Y').hole, m('WE').hole, (a, b) => `Wire **${a}** (1Y) to **${b}**, the RAM’s ${m('WE').label}.`, '…so the inverter makes it low while pressed. Write enable is active low.', 'white'),
+    P.tie(m('CS').hole, 'lo', (x) => `Wire **${x}** to the **blue − rail**: ${m('CS').label} is chip select, active low.`, 'Selected all the time: there is only one RAM chip.'),
+  );
+  for (let k = 0; k < 4; k++) steps.push(P.link(swOut('swa', k), m(`A${k}`).hole, (a, b) => `Wire **${a}** (address switch ${k + 1}) to **${b}**, ${m(`A${k}`).label}.`, k === 0 ? 'The address picks one of 16 words.' : `Address bit ${k}.`));
+  for (let k = 1; k <= 4; k++) steps.push(P.link(swOut('swd', k - 1), m(`D${k}`).hole, (a, b) => `Wire **${a}** (data switch ${k}) to **${b}**, ${m(`D${k}`).label}.`, k === 1 ? 'The data to store.' : `Data bit ${k}.`, 'blue'));
+  const bar = part('bar');
+  for (let k = 1; k <= 4; k++) steps.push(P.link(m(`Q${k}`).hole, bar.pins[`K${5 - k}`], (a, b) => `Wire **${a}**, ${m(`Q${k}`).label}, to **${b}**, LED bar segment ${5 - k}.`, k === 1 ? 'The 189 outputs each stored bit inverted, so the bar lights on a low: a lit LED is a stored 1.' : `Bit ${k}.`, 'green'));
+  const shown = (n: number) => [3, 2, 1, 0].map((b) => ((n >> b) & 1) === 1);
+  const at = (addr: number, data: number, wr: boolean, show: number): Case => ({ inputs: { swa: bitsOf4(addr), swd: bitsOf4(data), wr }, lit: shown(show) });
+  return {
+    id: 'ram',
+    n: 19,
+    level: 4,
+    title: 'RAM: sixteen numbers',
+    blurb: 'Write words into a 74LS189 and read them back',
+    intro: [
+      'A register holds one number. **RAM** holds many, each at its own **address**. The **74LS189** holds sixteen 4-bit words.',
+      'The left DIP switch is the address, the right one the data. Press WRITE to store the data at the address. While you hold it the outputs switch off; let go and the bar shows what is stored there.',
+    ],
+    start,
+    steps,
+    outputs: [4, 3, 2, 1].map((k) => ({ name: `Q${k}`, at: bar.pins[`A${5 - k}`] })),
+    sequential: true,
+    cases: [
+      at(3, 10, false, 0),
+      at(3, 10, true, 0),
+      at(3, 10, false, 10),
+      at(5, 6, true, 0),
+      at(5, 6, false, 6),
+      at(3, 6, false, 10),
+      at(5, 0, false, 6),
+    ],
+    nowTry: 'Unplug the charger and plug it back in. Every word is gone: this kind of RAM forgets without power. That is why the SAP-1 keeps its microcode in EEPROMs.',
+  };
+}
+
+export const LESSONS: Lesson[] = [firstLight(), switches(), firstChip(), andOr(), nandOr(), parity(), halfAdder(), fullAdder(), fourBitAdder(), mux(), srLatch(), flipFlop(), rippleCounter(), counter161(), decoder(), sevenSegment(), register173(), aluLesson(), ramLesson()];
 
 /** Planned lessons not built yet, shown greyed in the list. */
-export const COMING = [
-  'Divide by two',
-  'Counting with a 161',
-  'Decoder and LED bar',
-  'Seven-segment display',
-  'Register on a bus',
-  'Adder and registers: an ALU',
-  'RAM',
-  'SAP-1: load a program',
-];
+export const COMING = ['SAP-1: load a program'];
 
 // ------------------------------------------------------------------ progress
 
@@ -841,6 +1199,10 @@ function outputReader(c: Circuit, at: HoleId): (sim: Simulator) => boolean {
   const led = c.parts.find((p) => p.type === 'led' && stripKey(p.pins.A) === key);
   if (led) return (sim) => sim.partState(led.id).lit === true;
   for (const p of c.parts) {
+    if (p.type === '7seg') {
+      const seg = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'DP'].find((n) => stripKey(p.pins[n]) === key);
+      if (seg) return (sim) => ((sim.partState(p.id).lit as boolean[] | undefined) ?? [])[['A', 'B', 'C', 'D', 'E', 'F', 'G', 'DP'].indexOf(seg)] === true;
+    }
     if (p.type !== 'ledbar') continue;
     const pin = Object.keys(p.pins).find((n) => /^A\d+$/.test(n) && stripKey(p.pins[n]) === key);
     if (pin) return (sim) => ((sim.partState(p.id).lit as boolean[] | undefined) ?? [])[Number(pin.slice(1)) - 1] === true;
