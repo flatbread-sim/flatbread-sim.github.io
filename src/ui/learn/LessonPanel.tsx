@@ -9,6 +9,9 @@ export function Rich({ text }: { text: string }) {
   return <>{parts.map((p, i) => (i % 2 ? <b key={i}>{p}</b> : <Fragment key={i}>{p}</Fragment>))}</>;
 }
 
+/** A toggle as 1 or 0; a DIP switch as its number in binary, switch 1 on the right. */
+const bitsOf = (v: boolean | boolean[]) => (Array.isArray(v) ? [...v].reverse().map((x) => (x ? 1 : 0)).join('') : v ? 1 : 0);
+
 /** The lesson beside the bench: steps that tick themselves off, then a check that it works. */
 export function LessonPanel() {
   const id = useLesson((s) => s.active);
@@ -89,7 +92,7 @@ export function LessonPanel() {
               <thead>
                 <tr>
                   {inputs.map((k) => (
-                    <th key={k}>{k.toUpperCase()}</th>
+                    <th key={k}>{k.replace(/^sw/, '').toUpperCase()}</th>
                   ))}
                   {lesson.outputs.map((o) => (
                     <th key={o.name}>{o.name}</th>
@@ -101,7 +104,7 @@ export function LessonPanel() {
                 {results.map((r, i) => (
                   <tr key={i} className={r.ok ? '' : 'bad'}>
                     {inputs.map((k) => (
-                      <td key={k}>{r.inputs[k] ? 1 : 0}</td>
+                      <td key={k}>{bitsOf(r.inputs[k])}</td>
                     ))}
                     {r.got.map((g, j) => (
                       <td key={j}>{g ? 'lit' : 'off'}</td>

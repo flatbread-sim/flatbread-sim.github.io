@@ -1,10 +1,10 @@
 import { useStore } from '../store';
+import { LEVELS } from '../examples/templates';
 import { GUIDE, type GuidePage } from './guide';
 import { COMING, LESSONS, type Lesson } from './lessons';
 import { Rich } from './LessonPanel';
 import { useLesson } from './lessonStore';
 
-const LEVEL_NAMES = ['', 'First circuits', 'Combining gates'];
 
 function LessonPage({ lesson }: { lesson: Lesson }) {
   const done = useLesson((s) => s.done.includes(lesson.id));
@@ -12,7 +12,7 @@ function LessonPage({ lesson }: { lesson: Lesson }) {
   return (
     <article className="fb-learn-page">
       <span className="fb-label">
-        Lesson {lesson.n} · {LEVEL_NAMES[lesson.level]}
+        Lesson {lesson.n} · {LEVELS[lesson.level]}
         {done ? ' · ✓ done' : ''}
       </span>
       <h2>{lesson.title}</h2>

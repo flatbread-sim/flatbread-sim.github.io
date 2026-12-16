@@ -28,8 +28,8 @@ export interface Step {
 }
 
 export interface Case {
-  /** Input tile id → on (toggles) or pressed (buttons). */
-  inputs: Record<string, boolean>;
+  /** Input id → on (toggles) or pressed (buttons), or a DIP switch's switches. */
+  inputs: Record<string, boolean | boolean[]>;
   /** One per output, in order: should that LED be lit? */
   lit: boolean[];
 }
@@ -46,6 +46,8 @@ export interface Lesson {
   /** The LEDs the check reads, found by the hole their anode sits in. */
   outputs: Array<{ name: string; at: HoleId }>;
   cases: Case[];
+  /** Run the cases in order on one powered-up circuit, for builds that remember. */
+  sequential?: boolean;
   nowTry: string;
 }
 
@@ -321,23 +323,415 @@ function parity(): Lesson {
   };
 }
 
-export const LESSONS: Lesson[] = [firstLight(), switches(), firstChip(), andOr(), nandOr(), parity()];
+// ------------------------------------------------------------------ a planner for longer builds
+
+/**
+ * Lays out a lesson step by step: picks a free hole in each strip as wires
+ * need them, nearest the chip first, and writes the hole names into the text.
+ */
+function planner(start: Circuit) {
+  const used = new Set<string>();
+  for (const p of start.parts) for (const x of Object.values(p.pins)) used.add(x);
+  for (const w of start.wires) used.add(w.a), used.add(w.b);
+  const rail = rails();
+  const railFree = (r: Rail, col: number) => {
+    let h = rail(r, col);
+    while (used.has(h)) h = rail(r, col);
+    used.add(h);
+    return h;
+  };
+  const tap = (h: HoleId): HoleId => {
+    const p = parseHole(h);
+    if (p.kind !== 'terminal') return h;
+    const rows = 'abcde'.includes(p.row) ? 'dcba' : 'ghij';
+    for (const r of rows) {
+      const x = hole(p.board, r, p.col);
+      if (!used.has(x)) {
+        used.add(x);
+        return x;
+      }
+    }
+    throw new Error(`no free hole near ${h}`);
+  };
+  const chips = new Map<string, { type: string; pins: Record<string, HoleId> }>();
+  const self = {
+    tap,
+    railFree,
+    /** Place a chip with pin 1 at e<col>, and the two steps that power it. */
+    chip(name: string, type: string, col: number, why: string): Step[] {
+      const t = chip(type, col) as Extract<Target, { kind: 'part' }>;
+      for (const x of Object.values(t.pins)) used.add(x);
+      chips.set(name, { type, pins: t.pins });
+      const def = defs.get(type)!;
+      const vcc = t.pins.VCC;
+      const gnd = t.pins.GND;
+      const top = tap(vcc);
+      const bottom = tap(gnd);
+      const vccN = def.pins.findIndex((p) => p.name === 'VCC') + 1;
+      const gndN = def.pins.findIndex((p) => p.name === 'GND') + 1;
+      return [
+        { text: `Place a **${type}** with **pin 1 in e${col}**.`, why, target: t },
+        { text: `Wire **${at(top)}** to the **red + rail**: pin ${vccN} is **VCC**.`, why: 'Power first, every time: a chip without it does nothing.', target: wire(top, railFree('T+', Number(at(top).slice(1))), 'red') },
+        { text: `Wire **${at(bottom)}** to the **blue − rail**: pin ${gndN} is **GND**.`, why: 'And ground. Now the chip is alive.', target: wire(bottom, railFree('B-', Number(at(bottom).slice(1))), 'black') },
+      ];
+    },
+    /** A chip pin's hole, and its name and number for the text. */
+    pin(name: string, pin: string) {
+      const c = chips.get(name)!;
+      const n = defs.get(c.type)!.pins.findIndex((p) => p.name === pin) + 1;
+      return { hole: c.pins[pin], label: `pin ${n} (**${pin}**)` };
+    },
+    /** A jumper from a jack or a pin's strip to another pin's strip. */
+    link(from: HoleId, to: HoleId, text: (a: string, b: string) => string, why: string, color = 'yellow'): Step {
+      const a = tap(from);
+      const b = tap(to);
+      return { text: text(at(a), at(b)), why, target: wire(a, b, color) };
+    },
+    /** An LED at a column with its resistor, then the wire that feeds it from a pin's strip. */
+    led(col: number, from: HoleId, name: string, why: string, color = 'green'): Step[] {
+      used.add(h('f', col));
+      used.add(h('e', col));
+      const k = tap(h('e', col));
+      const r = railFree('B-', col);
+      const src = tap(from);
+      const dst = tap(h('f', col));
+      return [
+        { text: `Place an LED for **${name}**: **long leg in f${col}**, **short leg in e${col}**.`, why: 'Long leg (anode) towards the signal, short leg towards ground.', target: led(col) },
+        { text: `Place a **resistor** from **${at(k)}** down to the **blue ground rail**.`, why: 'It limits the LED’s current.', target: res(k, r) },
+        { text: `Wire **${at(src)}** to **${at(dst)}**.`, why, target: wire(src, dst, color) },
+      ];
+    },
+    tie(from: HoleId, to: 'hi' | 'lo', text: (a: string) => string, why: string): Step {
+      const a = tap(from);
+      const p = parseHole(a) as { row: string; col: number };
+      const r: Rail = 'abcde'.includes(p.row) ? (to === 'hi' ? 'B+' : 'B-') : to === 'hi' ? 'T+' : 'T-';
+      return { text: text(at(a)), why, target: wire(a, railFree(r, p.col), to === 'hi' ? 'red' : 'black') };
+    },
+  };
+  return self;
+}
+
+/** `b1.c12` → `c12`. */
+const at = (x: HoleId) => x.slice(x.indexOf('.') + 1);
+
+const truth2 = (fn: (a: boolean, b: boolean) => boolean[]): Case[] =>
+  [
+    [false, false],
+    [true, false],
+    [false, true],
+    [true, true],
+  ].map(([a, b]) => ({ inputs: { a, b }, lit: fn(a, b) }));
+
+function halfAdder(): Lesson {
+  const start = bench([
+    ['a', 'toggle', 'A'],
+    ['b', 'toggle', 'B'],
+  ]);
+  const c0 = start();
+  const P = planner(c0);
+  const steps: Step[] = [
+    ...P.chip('x', '74LS86', 10, 'XOR: 1 when the inputs differ. That is the sum bit.'),
+    ...P.chip('n', '74LS08', 20, 'AND: 1 only when both are 1. That is the carry.'),
+  ];
+  const x1a = P.pin('x', '1A'), x1b = P.pin('x', '1B'), n1a = P.pin('n', '1A'), n1b = P.pin('n', '1B');
+  steps.push(
+    P.link('a.OUT', x1a.hole, (_, b) => `Wire **toggle A** to **${b}**, the XOR’s ${x1a.label}.`, 'A goes to both gates…'),
+    P.link(x1a.hole, n1a.hole, (a, b) => `Wire **${a}** to **${b}**, the AND’s ${n1a.label}.`, '…through this jumper.'),
+    P.link('b.OUT', x1b.hole, (_, b) => `Wire **toggle B** to **${b}**, the XOR’s ${x1b.label}.`, 'And so does B.', 'blue'),
+    P.link(x1b.hole, n1b.hole, (a, b) => `Wire **${a}** to **${b}**, the AND’s ${n1b.label}.`, 'Both gates now see A and B.', 'blue'),
+    ...P.led(40, P.pin('x', '1Y').hole, 'Sum', 'The XOR output is the sum’s ones digit.'),
+    ...P.led(45, P.pin('n', '1Y').hole, 'Carry', 'The AND output is the carry: 1 + 1 = 10 in binary.', 'orange'),
+  );
+  return {
+    id: 'halfadd',
+    n: 7,
+    level: 2,
+    title: 'Half adder',
+    blurb: 'Add two bits with XOR and AND',
+    intro: [
+      'Adding two single bits gives a two-bit answer: 0+0 = 00, 0+1 = 01, 1+1 = **10**. The right digit is the **sum**, the left one the **carry**.',
+      'The sum is 1 when exactly one input is 1: that is **XOR**. The carry is 1 only when both are: that is **AND**. Two gates, and you have a half adder.',
+    ],
+    start,
+    steps,
+    outputs: [
+      { name: 'Sum', at: h('f', 40) },
+      { name: 'Carry', at: h('f', 45) },
+    ],
+    cases: truth2((a, b) => [a !== b, a && b]),
+    nowTry: 'Count it on your fingers: with both toggles on, Sum is off and Carry is on, which is 2 in binary. A half adder can’t take a carry in from a lower bit. The next lesson fixes that.',
+  };
+}
+
+function fullAdder(): Lesson {
+  const start = bench([
+    ['a', 'toggle', 'A'],
+    ['b', 'toggle', 'B'],
+    ['c', 'toggle', 'CARRY IN'],
+  ]);
+  const P = planner(start());
+  const steps: Step[] = [
+    ...P.chip('x', '74LS86', 8, 'Two XORs make the sum of three bits.'),
+    ...P.chip('n', '74LS08', 18, 'Two ANDs spot the two ways to carry.'),
+    ...P.chip('o', '74LS32', 28, 'One OR joins those two carries.'),
+  ];
+  const p = (c: string, n: string) => P.pin(c, n);
+  steps.push(
+    P.link('a.OUT', p('x', '1A').hole, (_, b) => `Wire **toggle A** to **${b}**, XOR ${p('x', '1A').label}.`, 'The first XOR takes A and B.'),
+    P.link('b.OUT', p('x', '1B').hole, (_, b) => `Wire **toggle B** to **${b}**, XOR ${p('x', '1B').label}.`, 'Its output, A XOR B, is the half sum.', 'blue'),
+    P.link(p('x', '1A').hole, p('n', '1A').hole, (a, b) => `Wire **${a}** to **${b}**, AND ${p('n', '1A').label}.`, 'The first AND also takes A…'),
+    P.link(p('x', '1B').hole, p('n', '1B').hole, (a, b) => `Wire **${a}** to **${b}**, AND ${p('n', '1B').label}.`, '…and B: it is 1 when A and B carry on their own.', 'blue'),
+    P.link(p('x', '1Y').hole, p('x', '2A').hole, (a, b) => `Wire **${a}** (XOR 1Y) to **${b}**, XOR ${p('x', '2A').label}.`, 'The second XOR adds the carry in to the half sum…', 'orange'),
+    P.link('c.OUT', p('x', '2B').hole, (_, b) => `Wire **toggle CARRY IN** to **${b}**, XOR ${p('x', '2B').label}.`, '…so its output, on 2Y, is the full sum.', 'white'),
+    P.link(p('x', '1Y').hole, p('n', '2A').hole, (a, b) => `Wire **${a}** (the half sum) to **${b}**, AND ${p('n', '2A').label}.`, 'The second AND looks at the half sum…', 'orange'),
+    P.link(p('x', '2B').hole, p('n', '2B').hole, (a, b) => `Wire **${a}** (carry in) to **${b}**, AND ${p('n', '2B').label}.`, '…and the carry in: one input plus the carry in also makes a carry.', 'white'),
+    P.link(p('n', '1Y').hole, p('o', '1A').hole, (a, b) => `Wire **${a}** (AND 1Y) to **${b}**, OR ${p('o', '1A').label}.`, 'Either way of carrying…', 'green'),
+    P.link(p('n', '2Y').hole, p('o', '1B').hole, (a, b) => `Wire **${a}** (AND 2Y) to **${b}**, OR ${p('o', '1B').label}.`, '…gives a carry out.', 'green'),
+    ...P.led(45, p('x', '2Y').hole, 'Sum', 'The full sum, from the second XOR.'),
+    ...P.led(50, p('o', '1Y').hole, 'Carry out', 'The carry out, from the OR.', 'orange'),
+  );
+  const cases: Case[] = [];
+  for (let n = 0; n < 8; n++) {
+    const [a, b, c] = [n & 1, n & 2, n & 4].map(Boolean);
+    const total = +a + +b + +c;
+    cases.push({ inputs: { a, b, c }, lit: [total % 2 === 1, total >= 2] });
+  }
+  return {
+    id: 'fulladd',
+    n: 8,
+    level: 2,
+    title: 'Full adder from gates',
+    blurb: 'Three bits in, sum and carry out',
+    intro: [
+      'A **full adder** adds three bits: A, B and a **carry in** from the column to its right. Chain four and you can add 4-bit numbers, one column at a time, like long addition.',
+      'It is two half adders and an OR gate. It takes three chips and the longest wiring yet, so take it a step at a time.',
+    ],
+    start,
+    steps,
+    outputs: [
+      { name: 'Sum', at: h('f', 45) },
+      { name: 'Carry', at: h('f', 50) },
+    ],
+    cases,
+    nowTry: 'Build the same thing in the **Gate lab** from bare gates, and save it as a chip. Then it’s one part you can place on the bench as many times as you like.',
+  };
+}
+
+function fourBitAdder(): Lesson {
+  const start = () => {
+    const k = new Kit();
+    k.board(B, 'Main board', 0, 0);
+    k.charger(B);
+    k.switches('swa', B, ['A1', 'A2', 'A3', 'A4'], 'yellow', 1);
+    k.switches('swb', B, ['B1', 'B2', 'B3', 'B4'], 'blue', 5);
+    k.skip(B, 18);
+    k.led('d11', B, 'C4', 'red');
+    ['S4', 'S3', 'S2', 'S1'].forEach((s, i) => k.led(`d${12 + i}`, B, s, 'green'));
+    return k.done();
+  };
+  const c0 = start();
+  const P = planner(c0);
+  const sw = (id: string, i: number) => {
+    const p = c0.parts.find((x) => x.id === id)!;
+    return p.pins[String(8 - i)];
+  };
+  const ledAt = (id: string) => c0.parts.find((x) => x.id === id)!.pins.A;
+  const steps: Step[] = [...P.chip('u', '74LS283', 14, 'A whole 4-bit adder: four full adders with their carries chained inside.')];
+  const c0pin = P.pin('u', 'C0');
+  steps.push(P.tie(c0pin.hole, 'lo', (a) => `Wire **${a}** to the **blue − rail**: ${c0pin.label} is the carry in, and nothing carries into bit 1.`, 'An input left floating reads as 1 on a 74LS chip, which would add one extra.'));
+  for (const [side, id, color] of [
+    ['A', 'swa', 'yellow'],
+    ['B', 'swb', 'blue'],
+  ] as const)
+    for (let i = 0; i < 4; i++) {
+      const pin = P.pin('u', `${side}${i + 1}`);
+      steps.push(P.link(sw(id, i), pin.hole, (a, b) => `Wire **${a}** (switch ${i + 1} of the ${side} switch) to **${b}**, ${pin.label}.`, i === 0 ? `Switch 1 is the lowest bit of ${side}.` : `Bit ${i + 1} of ${side}.`, color));
+    }
+  const outs: Array<[string, string, string]> = [
+    ['S1', 'd15', 'Sum bit 1, the lowest: the rightmost LED.'],
+    ['S2', 'd14', 'Sum bit 2.'],
+    ['S3', 'd13', 'Sum bit 3.'],
+    ['S4', 'd12', 'Sum bit 4.'],
+    ['C4', 'd11', 'The carry out of bit 4: a fifth bit, on the red LED.'],
+  ];
+  for (const [pinName, led, why] of outs) {
+    const pin = P.pin('u', pinName);
+    steps.push(P.link(pin.hole, ledAt(led), (a, b) => `Wire **${a}**, ${pin.label}, to **${b}**.`, why, pinName === 'C4' ? 'orange' : 'green'));
+  }
+  const bits = (n: number) => [0, 1, 2, 3].map((i) => ((n >> i) & 1) === 1);
+  const cases: Case[] = [
+    [0, 0],
+    [1, 1],
+    [5, 3],
+    [9, 6],
+    [15, 1],
+    [15, 15],
+  ].map(([a, b]) => {
+    const s = a + b;
+    return { inputs: { swa: bits(a), swb: bits(b) }, lit: [s >= 16, ...[3, 2, 1, 0].map((i) => ((s >> i) & 1) === 1)] };
+  });
+  return {
+    id: 'adder4',
+    n: 9,
+    level: 4,
+    title: '4-bit adder',
+    blurb: 'A 74LS283 adds two numbers at once',
+    intro: [
+      'The **74LS283** holds four full adders like the one you built, chained by their carries. It adds two 4-bit numbers, 0 to 15 each, in one go.',
+      'The two **DIP switches** are already wired: each switch drives a strip high when on, and a resistor pulls it low when off. The five LEDs are in place too. You’ll wire the chip in between.',
+    ],
+    start,
+    steps,
+    outputs: [
+      { name: 'C4', at: ledAt('d11') },
+      { name: 'S4', at: ledAt('d12') },
+      { name: 'S3', at: ledAt('d13') },
+      { name: 'S2', at: ledAt('d14') },
+      { name: 'S1', at: ledAt('d15') },
+    ],
+    cases,
+    nowTry: 'Set A to 1111 and B to 0001. The carry ripples through all four bits and the answer is 1 0000: sixteen. Then wire **C0** to + instead of − and every sum goes up by one.',
+  };
+}
+
+function mux(): Lesson {
+  const start = bench([
+    ['a', 'toggle', 'A'],
+    ['b', 'toggle', 'B'],
+    ['s', 'toggle', 'SELECT'],
+  ]);
+  const P = planner(start());
+  const steps: Step[] = [...P.chip('m', '74LS157', 10, 'Four switches in one chip, all thrown by one SELECT pin.')];
+  const g = P.pin('m', 'G');
+  const sel = P.pin('m', 'SEL');
+  const a = P.pin('m', '1A');
+  const b = P.pin('m', '1B');
+  steps.push(
+    P.tie(g.hole, 'lo', (x) => `Wire **${x}** to the **black − rail** at the top: ${g.label} is the enable, active low.`, 'The bar over G means “on when low”. High, it would force every output to 0.'),
+    P.link('s.OUT', sel.hole, (_, y) => `Wire **toggle SELECT** to **${y}**, ${sel.label}.`, 'SELECT picks which input gets through.', 'white'),
+    P.link('a.OUT', a.hole, (_, y) => `Wire **toggle A** to **${y}**, ${a.label}.`, 'A passes when SELECT is low…'),
+    P.link('b.OUT', b.hole, (_, y) => `Wire **toggle B** to **${y}**, ${b.label}.`, '…and B when SELECT is high.', 'blue'),
+    ...P.led(30, P.pin('m', '1Y').hole, 'Y', 'Y follows whichever input is selected.'),
+  );
+  const cases: Case[] = [];
+  for (let n = 0; n < 8; n++) {
+    const [av, bv, sv] = [n & 1, n & 2, n & 4].map(Boolean);
+    cases.push({ inputs: { a: av, b: bv, s: sv }, lit: [sv ? bv : av] });
+  }
+  return {
+    id: 'mux',
+    n: 10,
+    level: 4,
+    title: 'Pick one: the multiplexer',
+    blurb: 'A 74LS157 chooses between two inputs',
+    intro: [
+      'A **multiplexer** (mux) is a switch made of gates: one SELECT input decides which of two signals reaches the output.',
+      'Computers use them everywhere to choose where data comes from. The **74LS157** has four, sharing one SELECT and one enable.',
+    ],
+    start,
+    steps,
+    outputs: [{ name: 'Y', at: h('f', 30) }],
+    cases,
+    nowTry: 'Peek inside: select the chip and open **Gate-level logic** in the inspector. Each channel is two ANDs and an OR, with an inverter on SELECT.',
+  };
+}
+
+function srLatch(): Lesson {
+  const start = bench([
+    ['s', 'toggle', 'SET (low)'],
+    ['r', 'toggle', 'RESET (low)'],
+  ]);
+  const P = planner(start());
+  const steps: Step[] = [...P.chip('u', '74LS00', 10, 'Two NAND gates, wired into each other, make one bit of memory.')];
+  const p = (n: string) => P.pin('u', n);
+  steps.push(
+    P.link('s.OUT', p('1A').hole, (_, y) => `Wire **toggle SET** to **${y}**, ${p('1A').label}.`, 'SET goes into the first NAND…'),
+    P.link('r.OUT', p('2B').hole, (_, y) => `Wire **toggle RESET** to **${y}**, ${p('2B').label}.`, '…and RESET into the second.', 'blue'),
+    P.link(p('1Y').hole, p('2A').hole, (a, b) => `Wire **${a}** (1Y, which is **Q**) to **${b}**, ${p('2A').label}.`, 'Each gate’s output feeds the other’s input…', 'orange'),
+    P.link(p('2Y').hole, p('1B').hole, (a, b) => `Wire **${a}** (2Y, which is **not Q**) to **${b}**, ${p('1B').label}.`, '…so the pair holds itself in whichever state it was last pushed into.', 'orange'),
+    ...P.led(30, p('1Y').hole, 'Q', 'Q: the bit the latch remembers.'),
+    ...P.led(35, p('2Y').hole, 'not Q', 'Always the opposite of Q.', 'blue'),
+  );
+  return {
+    id: 'srlatch',
+    n: 11,
+    level: 3,
+    title: 'SR latch: one bit of memory',
+    blurb: 'Two NAND gates that remember',
+    intro: [
+      'Everything so far forgets: the outputs follow the inputs. Feed two gates back into each other and they **remember**.',
+      'This latch has two inputs, both **active low**: pull SET low and Q becomes 1; pull RESET low and Q becomes 0. With both high, Q stays as it was. Keep both toggles on (high) except when you use one.',
+    ],
+    start,
+    steps,
+    outputs: [
+      { name: 'Q', at: h('f', 30) },
+      { name: 'not Q', at: h('f', 35) },
+    ],
+    sequential: true,
+    cases: [
+      { inputs: { s: false, r: true }, lit: [true, false] },
+      { inputs: { s: true, r: true }, lit: [true, false] },
+      { inputs: { s: true, r: false }, lit: [false, true] },
+      { inputs: { s: true, r: true }, lit: [false, true] },
+      { inputs: { s: false, r: true }, lit: [true, false] },
+    ],
+    nowTry: 'Pull both SET and RESET low at once. Both LEDs light, which is the “forbidden” state. Now release both together: which one wins is a race.',
+  };
+}
+
+function flipFlop(): Lesson {
+  const start = bench([
+    ['d', 'toggle', 'D'],
+    ['k', 'button', 'CLOCK'],
+  ]);
+  const P = planner(start());
+  const steps: Step[] = [...P.chip('u', '74LS74', 10, 'Two D flip-flops. You’ll use the first.')];
+  const p = (n: string) => P.pin('u', n);
+  steps.push(
+    P.tie(p('1CLR').hole, 'hi', (x) => `Wire **${x}** to the **red + rail** below: ${p('1CLR').label} clears Q when low, so keep it high.`, 'Like the mux’s enable, CLR and PRE are active low.'),
+    P.tie(p('1PRE').hole, 'hi', (x) => `Wire **${x}** to the **red + rail** too: ${p('1PRE').label} would set Q when low.`, 'Tied high, they leave the clock in charge.'),
+    P.link('d.OUT', p('1D').hole, (_, y) => `Wire **toggle D** to **${y}**, ${p('1D').label}.`, 'D is the value to store…'),
+    P.link('k.OUT', p('1CLK').hole, (_, y) => `Wire the **CLOCK button** to **${y}**, ${p('1CLK').label}.`, '…and Q copies it at the moment the clock goes from low to high. Only then.', 'white'),
+    ...P.led(30, p('1Q').hole, 'Q', 'Q shows the stored bit.'),
+  );
+  return {
+    id: 'dff',
+    n: 12,
+    level: 3,
+    title: 'D flip-flop: memory on a clock',
+    blurb: 'A 74LS74 stores a bit on each clock edge',
+    intro: [
+      'A latch changes whenever its inputs say so. A **flip-flop** only listens at one instant: the **rising edge** of its clock, when it goes from 0 to 1.',
+      'That is what lets a computer move in steps: every register loads on the same clock edge. Here the clock is a button you press.',
+    ],
+    start,
+    steps,
+    outputs: [{ name: 'Q', at: h('f', 30) }],
+    sequential: true,
+    cases: [
+      { inputs: { d: true, k: false }, lit: [false] },
+      { inputs: { d: true, k: true }, lit: [true] },
+      { inputs: { d: true, k: false }, lit: [true] },
+      { inputs: { d: false, k: false }, lit: [true] },
+      { inputs: { d: false, k: true }, lit: [false] },
+      { inputs: { d: false, k: false }, lit: [false] },
+    ],
+    nowTry: 'Remove the D wire and instead wire **1QN** (pin 6, not Q) back to **1D**. Now each press flips Q: it counts presses in ones and zeros, dividing the clock by two.',
+  };
+}
+
+export const LESSONS: Lesson[] = [firstLight(), switches(), firstChip(), andOr(), nandOr(), parity(), halfAdder(), fullAdder(), fourBitAdder(), mux(), srLatch(), flipFlop()];
 
 /** Planned lessons not built yet, shown greyed in the list. */
 export const COMING = [
-  'Half adder',
-  'Full adder from gates',
-  '4-bit adder (74LS283)',
-  'Mux and decoder',
-  'SR latch from NANDs',
-  'D latch and flip-flop',
   'Divide by two',
   'Counting with a 161',
+  'Decoder and LED bar',
   'Seven-segment display',
   'Register on a bus',
   'Adder and registers: an ALU',
   'RAM',
-  'Program counter and clock',
   'SAP-1: load a program',
 ];
 
@@ -435,28 +829,54 @@ export function applyStep(c: Circuit, step: Step): Circuit {
 }
 
 export interface CaseResult {
-  inputs: Record<string, boolean>;
+  inputs: Record<string, boolean | boolean[]>;
   want: boolean[];
   got: boolean[];
   ok: boolean;
 }
+
+/** An output's LED: a lone LED whose anode is in that strip, or one segment of an LED bar. */
+function outputReader(c: Circuit, at: HoleId): (sim: Simulator) => boolean {
+  const key = stripKey(at);
+  const led = c.parts.find((p) => p.type === 'led' && stripKey(p.pins.A) === key);
+  if (led) return (sim) => sim.partState(led.id).lit === true;
+  for (const p of c.parts) {
+    if (p.type !== 'ledbar') continue;
+    const pin = Object.keys(p.pins).find((n) => /^A\d+$/.test(n) && stripKey(p.pins[n]) === key);
+    if (pin) return (sim) => ((sim.partState(p.id).lit as boolean[] | undefined) ?? [])[Number(pin.slice(1)) - 1] === true;
+  }
+  return () => false;
+}
+
+const propsFor = (type: string, v: boolean | boolean[]) => (Array.isArray(v) ? { on: v } : type === 'button' ? { pressed: v } : { on: v });
 
 /**
  * Run the lesson's cases on a private simulator, leaving the bench alone.
  * `expand` turns the bench into what the simulator runs.
  */
 export function runCheck(lesson: Lesson, c: Circuit, expand: (c: Circuit) => Circuit, registry: ConstructorParameters<typeof Simulator>[1], floating: FloatingPolicy = 'ttl'): CaseResult[] {
-  const leds = lesson.outputs.map((o) => c.parts.find((p) => p.type === 'led' && stripKey(p.pins.A) === stripKey(o.at))?.id);
-  return lesson.cases.map((cs) => {
-    const parts = c.parts.map((p) => {
-      if (!(p.id in cs.inputs)) return p;
-      const key = p.type === 'button' ? 'pressed' : 'on';
-      return { ...p, props: { ...(p.props ?? {}), [key]: cs.inputs[p.id] } };
-    });
-    const sim = new Simulator(expand({ ...c, parts }), registry, { floating });
-    sim.advance(2000);
-    const got = leds.map((id) => (id ? sim.partState(id).lit === true : false));
+  const readers = lesson.outputs.map((o) => outputReader(c, o.at));
+  const withInputs = (cs: Case) => ({
+    ...c,
+    parts: c.parts.map((p) => (p.id in cs.inputs ? { ...p, props: { ...(p.props ?? {}), ...propsFor(p.type, cs.inputs[p.id]) } } : p)),
+  });
+  const result = (cs: Case, sim: Simulator): CaseResult => {
+    const got = readers.map((r) => r(sim));
     return { inputs: cs.inputs, want: cs.lit, got, ok: got.every((g, i) => g === cs.lit[i]) };
+  };
+  if (lesson.sequential) {
+    const sim = new Simulator(expand(withInputs(lesson.cases[0])), registry, { floating });
+    return lesson.cases.map((cs) => {
+      const types = new Map(c.parts.map((p) => [p.id, p.type]));
+      for (const [id, v] of Object.entries(cs.inputs)) sim.setProps(id, propsFor(types.get(id) ?? '', v));
+      sim.advance(2000);
+      return result(cs, sim);
+    });
+  }
+  return lesson.cases.map((cs) => {
+    const sim = new Simulator(expand(withInputs(cs)), registry, { floating });
+    sim.advance(2000);
+    return result(cs, sim);
   });
 }
 
