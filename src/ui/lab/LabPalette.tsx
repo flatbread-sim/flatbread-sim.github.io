@@ -6,7 +6,7 @@ import { STARTERS, starterDesign } from '../../lab/starters';
 import { newId, registry, useStore } from '../store';
 import { useLab, type LabTemplate } from './labStore';
 
-const LS_CHIPS = ['74LS00', '74LS02', '74LS04', '74LS08', '74LS32', '74LS86', '74LS74', '74LS76', '74LS107', '74LS138', '74LS157', '74LS161', '74LS173', '74LS245', '74LS273', '74LS283', '74LS189', '28C16'];
+const LS_CHIPS = ['74LS00', '74LS02', '74LS04', '74LS08', '74LS32', '74LS86', '74LS74', '74LS76', '74LS107', '74LS138', '74LS157', '74LS161', '74LS173', '74LS194', '74LS245', '74LS273', '74LS283', '74LS189', '28C16'];
 
 const same = (a: LabTemplate, b: LabTemplate) => JSON.stringify(a) === JSON.stringify(b);
 
