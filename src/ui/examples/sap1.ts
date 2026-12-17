@@ -93,16 +93,56 @@ export const SAP1_PROGRAMS: Record<string, { title: string; bytes: number[] }> =
     title: '7 × 6 = 42',
     bytes: [0x1e, 0x3c, 0x76, 0x1d, 0xe0, 0xf0, 0x4e, 0x1d, 0x2f, 0x4d, 0x60, 0, 1, 0, 6, 7],
   },
+  // 100 − 58: SUB sets the borrow through the ALU's subtract line.
+  subtract: { title: '100 − 58 = 42', bytes: [0x1e, 0x3f, 0xe0, 0xf0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 58] },
+  // Count down from 10, show 0 and halt: JZ catches the zero flag.
+  countdown: { title: 'Count down from 10', bytes: [0x5a, 0xe0, 0x3f, 0x85, 0x61, 0xe0, 0xf0, 0, 0, 0, 0, 0, 0, 0, 0, 1] },
+  // Fibonacci: x and y in 13 and 14, shown up to 144; when the next sum overflows, JC starts again.
+  fibonacci: { title: 'Fibonacci, forever', bytes: [0x51, 0x4e, 0x50, 0xe0, 0x2e, 0x4f, 0x1e, 0x4d, 0x1f, 0x4e, 0x1d, 0x70, 0x63, 0, 0, 0] },
 };
+
+/** The instruction set by opcode, for the program editor. `arg` is false where the low nibble is unused. */
+export const SAP1_OPS: Record<number, { name: string; arg: boolean }> = {
+  0x0: { name: 'NOP', arg: false },
+  0x1: { name: 'LDA', arg: true },
+  0x2: { name: 'ADD', arg: true },
+  0x3: { name: 'SUB', arg: true },
+  0x4: { name: 'STA', arg: true },
+  0x5: { name: 'LDI', arg: true },
+  0x6: { name: 'JMP', arg: true },
+  0x7: { name: 'JC', arg: true },
+  0x8: { name: 'JZ', arg: true },
+  0xe: { name: 'OUT', arg: false },
+  0xf: { name: 'HLT', arg: false },
+};
+
+/** The 16 program bytes held in a SAP-1 bench's RAM chips (u7 low nibbles, u8 high), or null if this is not one. */
+export function sap1Program(c: Circuit): number[] | null {
+  const lo = c.parts.find((p) => p.id === 'u7' && p.type === '74LS189');
+  const hi = c.parts.find((p) => p.id === 'u8' && p.type === '74LS189');
+  if (!lo || !hi || !c.info?.title.startsWith('SAP-1')) return null;
+  const nib = (v: unknown, i: number) => (typeof v === 'string' ? parseInt(v[i] ?? '0', 16) || 0 : 0);
+  return Array.from({ length: 16 }, (_, i) => (nib(hi.props?.preload, i) << 4) | nib(lo.props?.preload, i));
+}
+
+/** The same bench with these 16 bytes as its RAM's power-up contents. */
+export function withSap1Program(c: Circuit, bytes: number[]): Circuit {
+  return {
+    ...c,
+    parts: c.parts.map((p) =>
+      p.id === 'u7' || p.id === 'u8' ? { ...p, props: { ...(p.props ?? {}), preload: nibbles(bytes, p.id === 'u8') } } : p,
+    ),
+  };
+}
 
 const SAP1_INFO = {
   title: 'SAP-1 computer',
   description: [
-    'The classic 8-bit breadboard computer, built only from 74LS chips, two EEPROMs of microcode and jumper wires. It is running a program that counts up by 3 past 255 (the carry flag), then back down to 0 (the zero flag), forever.',
+    'The classic 8-bit breadboard computer, built only from 74LS chips, two EEPROMs of microcode and jumper wires. It starts with a program that counts up by 3 past 255 (the carry flag), then back down to 0 (the zero flag), forever. Pick another, or write your own, under Program below.',
     'Left column, top to bottom: clock and programming switches, memory address register and 16 bytes of RAM, RAM output and instruction register, control logic. Right column: program counter and A register, ALU with zero detect, B register with flags and the display, output register with its digit decoders.',
     'Bottom row: LEDs for the control word (HLT MI RI RO IO II AI AO, then EO SU BI OI CE CO J FI), MAR and RAM on the left; PC, ALU (with carry and zero), B and the flags on the right. The bus, opcode, step and A register have LEDs beside their chips. A lit LED is a 1, or a control signal switched on.',
     'Each instruction takes five clock steps: two to fetch, up to three to execute. Watch them on the step LEDs or the T0–T2 traces below.',
-    'Instructions (high nibble): 1 LDA, 2 ADD, 3 SUB, 4 STA, 5 LDI, 6 JMP, 7 JC, 8 JZ, E OUT, F HLT. To key in your own program, turn on PROG, set an address and a byte on the DIP switches and press WRITE.',
+    'Instructions (high nibble): 1 LDA, 2 ADD, 3 SUB, 4 STA, 5 LDI, 6 JMP, 7 JC, 8 JZ, E OUT, F HLT. Edit the bytes under Program and press Load and run, or key them in like the real thing: turn on PROG, set an address and a byte on the DIP switches and press WRITE.',
   ].join('\n\n'),
 };
 

@@ -55,6 +55,33 @@ describe('SAP-1 build', () => {
         expect(m.out()).toBe(42);
       });
 
+      it('subtracts 100 − 58 and counts down from 10 to 0', () => {
+        const m = boot(SAP1_PROGRAMS.subtract.bytes, gateLevel);
+        m.cycles(40);
+        expect([m.halted(), m.out()]).toEqual([true, 42]);
+        const d = boot(SAP1_PROGRAMS.countdown.bytes, gateLevel);
+        const seen: number[] = [];
+        for (let i = 0; i < 300 && !d.halted(); i++) {
+          d.cycles(5);
+          const v = d.out();
+          if (v !== null && v !== seen[seen.length - 1]) seen.push(v);
+        }
+        expect(d.halted()).toBe(true);
+        expect(seen).toEqual([0, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]); // the output register powers up at 0
+      }, 60_000);
+
+      it('shows the Fibonacci numbers up to 144, then starts again', () => {
+        const m = boot(SAP1_PROGRAMS.fibonacci.bytes, gateLevel);
+        const seen: number[] = [];
+        for (let i = 0; i < 400; i++) {
+          m.cycles(5);
+          const v = m.out();
+          if (v !== null && v !== seen[seen.length - 1]) seen.push(v);
+        }
+        expect(seen.slice(0, 12)).toEqual([0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144]);
+        expect(seen[12]).toBe(0);
+      }, 60_000);
+
       it('counts up by 3 past 255 and back down to 0', () => {
         const m = boot(SAP1_PROGRAMS.count.bytes, gateLevel);
         const seen: number[] = [];
@@ -70,6 +97,15 @@ describe('SAP-1 build', () => {
       }, 60_000);
     });
   }
+});
+
+describe('SAP-1 program editing', () => {
+  it('reads and writes the 16 bytes held in the RAM chips', async () => {
+    const { sap1Program, withSap1Program } = await import('../src/ui/examples/sap1');
+    const c = sap1Circuit(SAP1_PROGRAMS.add.bytes);
+    expect(sap1Program(c)).toEqual(SAP1_PROGRAMS.add.bytes);
+    expect(sap1Program(withSap1Program(c, SAP1_PROGRAMS.fibonacci.bytes))).toEqual(SAP1_PROGRAMS.fibonacci.bytes);
+  });
 });
 
 describe('SAP-1 probe holes in the app', () => {

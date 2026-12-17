@@ -448,3 +448,17 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fb-ctray-digit path.on { fill: #ff5a4a; }
 .fb-flash { fill: var(--amber); fill-opacity: 0.12; stroke: var(--amber); stroke-width: 2.5; animation: fb-flash 0.6s ease-out forwards; }
 @keyframes fb-flash { from { opacity: 1; } to { opacity: 0; } }
+
+/* ------------------------------------------------------------- SAP-1 program */
+.fb-sap { margin: 12px 0; }
+.fb-sap-pick { display: flex; gap: 6px; margin-bottom: 8px; }
+.fb-sap-pick select { flex: 1; min-width: 0; }
+.fb-sap-pick button { flex: none; min-width: 104px; }
+.fb-sap-ram { width: 100%; border-collapse: collapse; font-size: 12px; }
+.fb-sap-ram th { text-align: left; font-weight: 600; color: var(--faint); font-size: 11px; padding: 2px 4px; }
+.fb-sap-ram td { padding: 1px 4px; border-top: 1px solid var(--line); white-space: nowrap; }
+.fb-sap-ram tr.zero td { opacity: 0.6; }
+.fb-sap-ram select, .fb-sap-ram input { height: 24px; border: 1px solid var(--line2); border-radius: 5px; background: var(--input); color: var(--text); font: 12px 'JetBrains Mono', monospace; padding: 0 3px; }
+.fb-sap-ram select { width: 58px; }
+.fb-sap-ram input[type='number'] { width: 46px; margin-left: 4px; }
+.fb-sap-ram td:last-child input { margin: 0 4px 0 0; }

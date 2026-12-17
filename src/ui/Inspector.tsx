@@ -4,6 +4,7 @@ import type { Warning } from '../engine/simulator';
 import { dipHoles } from '../board/place';
 import { ChipInside } from './ChipInside';
 import { hasLsDesign, lsDraft } from '../lab/lsDesigns';
+import { SapProgramPanel } from './SapProgram';
 import { useLab } from './lab/labStore';
 import { removeBoard } from './board/BoardView';
 import { useFrame } from './frame';
@@ -301,6 +302,7 @@ function Empty() {
           {para}
         </p>
       ))}
+      <SapProgramPanel />
       <p className="fb-dim">
         {tool.kind === 'wire'
           ? 'Tap a hole, then another, to run a jumper. Tap the first hole again to cancel.'
