@@ -267,3 +267,30 @@ test.describe('timing probes', () => {
     expect(await labels()).toEqual([]);
   });
 });
+
+test.describe('touch taps', () => {
+  test.beforeEach(({ page }) => test.skip(!isPhone(page), 'phone only'));
+
+  test('a tapped hole stays lit after the finger lifts, and a wire start stays ringed', async ({ page, context }) => {
+    const cdp = await context.newCDPSession(page);
+    const tap = async (x: number, y: number) => {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    const lit = () => page.locator('.fb-net circle').count();
+    const bb = (await page.locator('svg.fb-canvas').boundingBox())!;
+    const x = bb.x + bb.width * 0.3;
+    const y = bb.y + bb.height * 0.45;
+    await tap(x, y);
+    await expect.poll(lit).toBeGreaterThan(0);
+    await page.waitForTimeout(300);
+    expect(await lit()).toBeGreaterThan(0);
+    await tap(x, y);
+    await expect.poll(lit).toBe(0);
+    await page.keyboard.press('w');
+    await tap(x, y);
+    await page.waitForTimeout(300);
+    await expect(page.locator('[data-pending] circle')).toHaveCount(1);
+    expect(await lit()).toBeGreaterThan(0);
+  });
+});

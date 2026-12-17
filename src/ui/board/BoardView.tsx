@@ -74,7 +74,7 @@ export function BoardView() {
   const [boardDrag, setBoardDrag] = useState<Board | null>(null);
   const [dragEnd, setDragEnd] = useState<WireEnd | null>(null);
   /** A hole tapped to keep its net lit after the finger lifts. */
-  const [pinnedHole, setPinnedHole] = useState<HoleId | null>(null);
+  const pinnedHole = useStore((s) => s.pinnedHole);
   /** A wire's shape while it is being dragged out of the way. */
   const [bendDraft, setBendDraft] = useState<{ wire: string; bend: WireBend } | null>(null);
   /** The last tap on a wire, to spot a double tap (which puts its shape back). */
@@ -180,7 +180,7 @@ export function BoardView() {
       st.select(part ? { kind: 'part', id: part.id } : null);
       // A tap on a hole keeps its net lit (on a phone there is no hover); tap it again, or the bare bench, to let go.
       const h = part ? null : holeAt(pt);
-      setPinnedHole((cur) => (h && h !== cur ? h : null));
+      st.setPinnedHole(h && h !== st.pinnedHole ? h : null);
       return;
     }
     const h = holeAt(pt);
@@ -225,7 +225,7 @@ export function BoardView() {
 
   // Net highlight: everything joined to the hole or wire under the pointer.
   const netHighlight = useStore((s) => s.netHighlight);
-  const anchor = !netHighlight ? null : hoverWire ? (circuit.wires.find((w) => w.id === hoverWire)?.a ?? null) : (hoverHole ?? pinnedHole);
+  const anchor = !netHighlight ? null : hoverWire ? (circuit.wires.find((w) => w.id === hoverWire)?.a ?? null) : (hoverHole ?? wireFrom ?? pinnedHole);
   // Which part leg sits in each hole, for the hover label.
   const legs = useMemo(() => {
     const m = new Map<HoleId, string>();
@@ -722,9 +722,11 @@ export function BoardView() {
       )}
       {moveCand && renderPart(moveCand.part, { ghost: false, bad: !moveCand.ok })}
       {ghost && renderPart(ghost.part, { ghost: true, bad: !ghost.ok })}
-      {pending && pointer && (
-        <g pointerEvents="none">
-          <line x1={pending.x} y1={pending.y} x2={pointer.x} y2={pointer.y} stroke={ACCENT} strokeWidth="2.5" strokeDasharray="4 4" />
+      {pending && (
+        // The start hole stays ringed with no pointer over the board (a finger lifts, and touch has no hover);
+        // the dotted line follows a mouse, or a finger while it is down.
+        <g pointerEvents="none" data-pending="">
+          {pointer && <line x1={pending.x} y1={pending.y} x2={pointer.x} y2={pointer.y} stroke={ACCENT} strokeWidth="2.5" strokeDasharray="4 4" />}
           <circle cx={pending.x} cy={pending.y} r="5" fill="none" stroke={ACCENT} strokeWidth="2" />
         </g>
       )}

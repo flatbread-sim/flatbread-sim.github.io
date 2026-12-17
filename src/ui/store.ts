@@ -150,6 +150,9 @@ interface Store extends Prefs {
   /** Holes whose values the timing diagram follows. */
   probes: Array<{ hole: HoleId; label: string }>;
   hoverHole: HoleId | null;
+  /** A hole tapped in Select: its net stays lit until tapped again (touch has no hover). */
+  pinnedHole: HoleId | null;
+  setPinnedHole(h: HoleId | null): void;
 
   /** Apply a structural edit (undoable). */
   edit(fn: (c: Circuit) => Circuit): void;
@@ -253,6 +256,7 @@ export const useStore = create<Store>((set, get) => ({
   selected: null,
   probes: STARTER_PROBES,
   hoverHole: null,
+  pinnedHole: null,
 
   edit(fn) {
     const before = get().circuit;
@@ -287,10 +291,11 @@ export const useStore = create<Store>((set, get) => ({
     save(circuit);
     set({ circuit });
   },
-  setTool: (tool) => set({ tool, wireFrom: null }),
+  setTool: (tool) => set({ tool, wireFrom: null, pinnedHole: null }),
   setWireFrom: (wireFrom) => set({ wireFrom }),
   select: (selected) => set({ selected }),
   setHoverHole: (hoverHole) => set({ hoverHole }),
+  setPinnedHole: (pinnedHole) => set({ pinnedHole }),
   setPref(key, value) {
     if (key === 'floating') sim.setFloatingPolicy(value as FloatingPolicy);
     set({ [key]: value } as Partial<Store>);
@@ -332,7 +337,7 @@ export const useStore = create<Store>((set, get) => ({
     get().edit(() => ({ ...c, chips }));
     get().select(null);
     traces.clear();
-    set({ probes: [], fitN: get().fitN + 1 });
+    set({ probes: [], fitN: get().fitN + 1, pinnedHole: null });
   },
   loadExample(name) {
     get().loadTemplate(name);
@@ -355,7 +360,7 @@ export const useStore = create<Store>((set, get) => ({
             const hole = p?.pins[pin];
             return hole ? [{ hole, label }] : [];
           });
-    set({ probes, fitN: get().fitN + 1 });
+    set({ probes, fitN: get().fitN + 1, pinnedHole: null });
   },
   clear() {
     get().edit((c) => {
@@ -370,7 +375,7 @@ export const useStore = create<Store>((set, get) => ({
     get().select(null);
     // The old bench's timing probes go with it.
     traces.clear();
-    set({ probes: [], fitN: get().fitN + 1 });
+    set({ probes: [], fitN: get().fitN + 1, pinnedHole: null });
   },
   powerCycle() {
     sim.setCircuit({ ...get().circuit, parts: [] });
