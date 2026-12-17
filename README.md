@@ -141,4 +141,4 @@ Actions. In the repository settings, Pages → Source must be **GitHub Actions**
 
 [PolyForm Noncommercial 1.0.0](LICENSE). Flatbread is free to use, copy and
 change for personal, educational, research and other noncommercial purposes.
-Commercial use needs permission from the maintainers.
+Commercial use needs permission from John Page.
