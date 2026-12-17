@@ -32,6 +32,8 @@ export interface ChipDesign {
   order?: string[];
   /** Where VCC and GND go, for chips like the 74LS76 that break the usual corners. */
   power?: { vcc: number; gnd: number; size: number };
+  /** For starters: what to notice, shown in the lab panel. */
+  note?: string;
 }
 
 export const CUSTOM = 'custom:';

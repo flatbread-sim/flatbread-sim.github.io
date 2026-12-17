@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { customType, uses, type ChipDesign } from '../../lab/model';
 import { BUILTINS, libOf } from '../../lab/lsDesigns';
 import { fixedInputs, GATE_KINDS, type GateKind } from '../../parts/gates';
-import { registry, useStore } from '../store';
+import { STARTERS, starterDesign } from '../../lab/starters';
+import { newId, registry, useStore } from '../store';
 import { useLab, type LabTemplate } from './labStore';
 
 const LS_CHIPS = ['74LS00', '74LS02', '74LS04', '74LS08', '74LS32', '74LS86', '74LS74', '74LS76', '74LS107', '74LS138', '74LS157', '74LS161', '74LS173', '74LS245', '74LS273', '74LS283', '74LS189', '28C16'];
@@ -61,6 +62,28 @@ export function LabPalette({ onPicked }: { onPicked?: () => void }) {
   return (
     <div className="fb-palette">
       <input className="fb-search" type="search" placeholder="Search gates, chips…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search lab parts" />
+      {section(
+        'Starters',
+        STARTERS.filter((st) => match(`${st.name} ${st.hint}`)).map((st) => (
+          <button
+            key={st.key}
+            className="fb-pal-item"
+            title="Open as a new draft (undo brings yours back)"
+            onClick={() => {
+              useLab.getState().open(starterDesign(st, newId('c')), false);
+              onPicked?.();
+            }}
+          >
+            <span className="fb-pal-icon">
+              <StarterIcon />
+            </span>
+            <span className="fb-pal-text">
+              <b>{st.name}</b>
+              <small>{st.hint}</small>
+            </span>
+          </button>
+        )),
+      )}
       {section('Pins', [
         item({ kind: 'in' }, <PinIcon kind="in" />, 'Input pin', 'A pin into your chip. Tap it to flip it'),
         item({ kind: 'out' }, <PinIcon kind="out" />, 'Output pin', 'A pin out of your chip'),
@@ -102,6 +125,16 @@ const GATE_HINT: Record<GateKind, string> = {
   xnor: 'High when an even number are high',
   tri: 'Passes A while B is high, else lets go',
 };
+
+function StarterIcon() {
+  return (
+    <svg width="26" height="18" viewBox="0 0 26 18" aria-hidden>
+      <path d="M1 5h6M1 13h6M19 9h6" stroke="var(--labink)" strokeWidth="1.3" />
+      <path d="M7 2h6a7 7 0 0 1 0 14H7z" fill="var(--labgate)" stroke="var(--labink)" strokeWidth="1.2" />
+      <circle cx="21" cy="9" r="2.2" fill="var(--hi)" />
+    </svg>
+  );
+}
 
 function PinIcon({ kind }: { kind: 'in' | 'out' }) {
   return (

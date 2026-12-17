@@ -42,6 +42,7 @@ export function LabPanel() {
       <p className="fb-dim">
         {builtin ? 'A ready-made block. Duplicate it to make your own version' : isSaved ? (dirty ? 'Unsaved changes' : 'Saved in your chip library') : 'Not saved yet'}. Inputs are powered and switchable here; on the board the chip needs +5 V on VCC and ground on GND like any other.
       </p>
+      {draft.note && <p className="fb-lab-note">{draft.note}</p>}
       {problems.length > 0 && (
         <ul className="fb-warnings">
           {problems.map((p) => (

@@ -163,7 +163,8 @@ export const useLab = create<LabStore>((set, get) => ({
     const draft = structuredClone(d);
     settle(draft, {});
     persist({ draft, inputs: {} });
-    set({ draft, inputs: {}, past: [], future: [], sel: null, wireFrom: null, tool: { kind: 'select' }, savedJson: saved ? JSON.stringify(draft) : null, tick: get().tick + 1 });
+    // Opening or clearing is one undo step, so a stray tap never loses a draft.
+    set({ draft, inputs: {}, past: [...get().past.slice(-99), get().draft], future: [], sel: null, wireFrom: null, tool: { kind: 'select' }, savedJson: saved ? JSON.stringify(draft) : null, tick: get().tick + 1 });
   },
   markSaved: () => set({ savedJson: JSON.stringify(get().draft) }),
 }));

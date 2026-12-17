@@ -3,7 +3,7 @@ import type { LabEl, LabWire } from '../../lab/model';
 import { registry } from '../store';
 import { bounds, elBox, endpointXY, snap } from './geometry';
 import { LabDrawing } from './LabDrawing';
-import { labValue, nextElId, nextPinName, removeEl, useLab, type LabTemplate } from './labStore';
+import { blankChip, labValue, nextElId, nextPinName, removeEl, useLab, type LabTemplate } from './labStore';
 
 interface View {
   tx: number;
@@ -289,6 +289,7 @@ export function LabView() {
 }
 
 export function LabUndo() {
+  const empty = useLab((s) => s.draft.elements.length === 0);
   const canUndo = useLab((s) => s.past.length > 0);
   const canRedo = useLab((s) => s.future.length > 0);
   return (
@@ -298,6 +299,9 @@ export function LabUndo() {
       </button>
       <button disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo" onClick={() => useLab.getState().redo()}>
         ↷
+      </button>
+      <button disabled={empty} title="Clear the lab (undo brings it back)" onClick={() => useLab.getState().open(blankChip(), false)}>
+        Clear
       </button>
     </div>
   );
