@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { parseHole, type HoleId } from '../../board/breadboard';
 import type { Board, Circuit, PartInstance, WireBend } from '../../engine/circuit';
-import { useFrame } from '../frame';
+import { gesture, useFrame } from '../frame';
 import { MODULE_SIZE, dipCandidate, moduleCandidate, movedCandidate, placeKind, twoLegCandidate, type Candidate } from '../placement';
 import { addPart, addWire, occupancy, registry, sim, updatePart, useStore } from '../store';
 import { BoardBase, BoardDefs, RailStripBase, StripBase } from './BoardBase';
@@ -73,6 +73,8 @@ export function BoardView() {
   const downBoard = useRef<Board | null>(null);
   const [boardDrag, setBoardDrag] = useState<Board | null>(null);
   const [dragEnd, setDragEnd] = useState<WireEnd | null>(null);
+  /** A hole tapped to keep its net lit after the finger lifts. */
+  const [pinnedHole, setPinnedHole] = useState<HoleId | null>(null);
   /** A wire's shape while it is being dragged out of the way. */
   const [bendDraft, setBendDraft] = useState<{ wire: string; bend: WireBend } | null>(null);
   /** The last tap on a wire, to spot a double tap (which puts its shape back). */
@@ -110,6 +112,39 @@ export function BoardView() {
   }, []);
 
   /** Units per screen pixel at the current zoom. */
+  // While a finger or mouse pans or pinches, the view changes on the SVG itself, not through React:
+  // a big bench would otherwise redraw every part and wire on each pointer move. It is committed on release.
+  // Better still, the drawing is not repainted either: the whole SVG slides and scales as one CSS layer,
+  // and is drawn afresh at the new view only when the gesture ends.
+  const liveView = useRef<typeof view | null>(null);
+  const liveBase = useRef<{ a: number; d: number; e: number; f: number; view: typeof view } | null>(null);
+  const showView = (v: typeof view) => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    if (!liveBase.current) {
+      const m = svg.getScreenCTM();
+      const r = svg.getBoundingClientRect();
+      if (!m) return;
+      liveBase.current = { a: m.a, d: m.d, e: m.e - r.left, f: m.f - r.top, view };
+    }
+    const b = liveBase.current;
+    const k = b.view.w / v.w;
+    // Keep the letterbox where it is: the new view's corner lands where the old one's did.
+    const tx = b.a * b.view.x + b.e - k * b.a * v.x - k * b.e;
+    const ty = b.d * b.view.y + b.f - k * b.d * v.y - k * b.f;
+    gesture.active = true;
+    svg.style.transformOrigin = '0 0';
+    svg.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+    liveView.current = v;
+  };
+  const commitView = () => {
+    const v = liveView.current;
+    liveView.current = null;
+    liveBase.current = null;
+    gesture.active = false;
+    if (svgRef.current) svgRef.current.style.transform = '';
+    if (v) setView(v);
+  };
   const unitsPerPx = () => 1 / (svgRef.current?.getScreenCTM()?.a ?? 1);
 
   // Wheel and trackpad zoom, centred on the pointer.
@@ -143,6 +178,9 @@ export function BoardView() {
     if (tool.kind === 'select') {
       if (part?.type === 'charger') st.setProps(part.id, { plugged: part.props?.plugged === false });
       st.select(part ? { kind: 'part', id: part.id } : null);
+      // A tap on a hole keeps its net lit (on a phone there is no hover); tap it again, or the bare bench, to let go.
+      const h = part ? null : holeAt(pt);
+      setPinnedHole((cur) => (h && h !== cur ? h : null));
       return;
     }
     const h = holeAt(pt);
@@ -187,7 +225,7 @@ export function BoardView() {
 
   // Net highlight: everything joined to the hole or wire under the pointer.
   const netHighlight = useStore((s) => s.netHighlight);
-  const anchor = !netHighlight ? null : hoverWire ? (circuit.wires.find((w) => w.id === hoverWire)?.a ?? null) : hoverHole;
+  const anchor = !netHighlight ? null : hoverWire ? (circuit.wires.find((w) => w.id === hoverWire)?.a ?? null) : (hoverHole ?? pinnedHole);
   // Which part leg sits in each hole, for the hover label.
   const legs = useMemo(() => {
     const m = new Map<HoleId, string>();
@@ -261,7 +299,7 @@ export function BoardView() {
     svgRef.current!.setPointerCapture(e.pointerId);
     if (touches.current.size === 2) {
       const [a, b] = [...touches.current.values()];
-      pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), view, mid: toSvg((a.x + b.x) / 2, (a.y + b.y) / 2) };
+      pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), view: liveView.current ?? view, mid: toSvg((a.x + b.x) / 2, (a.y + b.y) / 2) };
       drag.current = null;
       return;
     }
@@ -271,6 +309,17 @@ export function BoardView() {
       return;
     }
     drag.current = { kind: 'maybe', start: pt, client: { x: e.clientX, y: e.clientY }, part: downPart.current, end: downEnd.current, wire: downWire.current };
+    // Hold a wire still for a moment to select it, so the same press can then drag its end or bend it
+    // (a quick drag that starts on an unselected wire still pans).
+    const heldWire = downEnd.current?.wire ?? downWire.current;
+    if (heldWire && tool.kind === 'select' && useStore.getState().selected?.id !== heldWire) {
+      const mine = drag.current;
+      window.setTimeout(() => {
+        if (drag.current !== mine) return;
+        useStore.getState().select({ kind: 'wire', id: heldWire });
+        navigator.vibrate?.(10);
+      }, 350);
+    }
     // Hold an LED, LED bar or display still for half a second to pin it to the controls tray.
     const held = downPart.current;
     if (held && PINNABLE.has(held.type) && tool.kind === 'select') {
@@ -288,13 +337,16 @@ export function BoardView() {
 
   const onMove = (e: RPointerEvent<SVGSVGElement>) => {
     const pt = toSvg(e.clientX, e.clientY);
-    setPointer(pt);
-    useStore.getState().setHoverHole(holeAt(pt));
+    // Panning or pinching changes nothing on the bench, so it skips the hover work (and the redraw it costs).
+    if (drag.current?.kind !== 'pan' && !pinch.current) {
+      setPointer(pt);
+      useStore.getState().setHoverHole(holeAt(pt));
+    }
     if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pinch.current && touches.current.size === 2) {
       const [a, b] = [...touches.current.values()];
       const k = pinch.current.dist / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
-      setView(zoomAbout(pinch.current.view, pinch.current.mid, k));
+      showView(zoomAbout(pinch.current.view, pinch.current.mid, k));
       return;
     }
     const d = drag.current;
@@ -340,7 +392,7 @@ export function BoardView() {
     }
     if (cur.kind === 'pan') {
       const u = unitsPerPx();
-      setView({ ...cur.view, x: cur.view.x - (e.clientX - cur.client.x) * u, y: cur.view.y - (e.clientY - cur.client.y) * u });
+      showView({ ...cur.view, x: cur.view.x - (e.clientX - cur.client.x) * u, y: cur.view.y - (e.clientY - cur.client.y) * u });
     } else if (cur.kind === 'move') {
       const def = registry.get(cur.orig.type)!;
       cur.cand = movedCandidate(def, cur.orig, { x: pt.x - cur.start.x, y: pt.y - cur.start.y }, circuit);
@@ -350,6 +402,7 @@ export function BoardView() {
 
   /** The browser took the pointer away (a scroll, a second finger, a system gesture): drop the drag, change nothing. */
   const onCancel = (e: RPointerEvent<SVGSVGElement>) => {
+    commitView();
     touches.current.delete(e.pointerId);
     if (touches.current.size < 2) pinch.current = null;
     drag.current = null;
@@ -360,6 +413,7 @@ export function BoardView() {
   };
 
   const onUp = (e: RPointerEvent<SVGSVGElement>) => {
+    commitView();
     touches.current.delete(e.pointerId);
     if (touches.current.size < 2) pinch.current = null;
     const d = drag.current;
@@ -531,7 +585,40 @@ export function BoardView() {
 
   const moving = moveCand?.part.id;
   const boardParts = circuit.parts.filter((p) => p.type !== 'charger' && p.id !== moving);
-  const chipRects = chipBodies(circuit.parts, (t) => registry.get(t));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const chipRects = useMemo(() => chipBodies(circuit.parts, (t) => registry.get(t)), [circuit.parts, layoutKey]);
+  // Every wire's shape, worked out once per bench change, not once per frame.
+  const wireGeo = useMemo(() => {
+    const m = new Map<string, { a: Pt; b: Pt; d: string }>();
+    for (const w of circuit.wires) {
+      const a = where(w.a);
+      const b = where(w.b);
+      if (a && b) m.set(w.id, { a, b, d: wirePath(wireStyle, a, b, seedOf(w.id), chipRects, w.bend) });
+    }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [circuit, wireStyle, chipRects, layoutKey]);
+  // Handlers for the wires, stable across renders so unchanged wires skip re-rendering.
+  const live = useRef({ tool, onDown, setHoverWire });
+  live.current = { tool, onDown, setHoverWire };
+  const wireHandlers = useMemo<WireHandlers>(
+    () => ({
+      enter: (id) => live.current.setHoverWire(id),
+      leave: (id) => live.current.setHoverWire((cur) => (cur === id ? null : cur)),
+      down: (e, id) => {
+        if (live.current.tool.kind !== 'select') return;
+        e.stopPropagation();
+        downWire.current = id;
+        live.current.onDown(e as unknown as RPointerEvent<SVGSVGElement>);
+      },
+      endDown: (e, id, end) => {
+        e.stopPropagation();
+        downEnd.current = { wire: id, end };
+        live.current.onDown(e as unknown as RPointerEvent<SVGSVGElement>);
+      },
+    }),
+    [],
+  );
   const chargers = circuit.parts.filter((p) => p.type === 'charger' && p.id !== moving);
   const vb = `${view.x} ${view.y} ${view.w} ${view.h}`;
   const pending = wireFrom ? where(wireFrom) : tool.kind === 'place' && tool.first ? where(tool.first) : null;
@@ -590,60 +677,36 @@ export function BoardView() {
       <g className="fb-wires">
         {circuit.wires.map((w) => {
           const dragging = dragEnd?.wire === w.id && pointer ? dragEnd.end : null;
-          const snap = dragging ? holeAt(pointer!) : null;
-          const loose = dragging ? (snap && where(snap)) || pointer! : null;
-          const a = dragging === 'a' ? loose : where(w.a);
-          const b = dragging === 'b' ? loose : where(w.b);
-          if (!a || !b) return null;
-          const v = sim.holeValue(w.a);
+          const bent = bendDraft?.wire === w.id;
+          let g = wireGeo.get(w.id);
+          if (dragging || bent) {
+            // The one wire being dragged is worked out afresh; every other wire's shape is cached.
+            const snap = dragging ? holeAt(pointer!) : null;
+            const loose = dragging ? (snap && where(snap)) || pointer! : null;
+            const a = dragging === 'a' ? loose : where(w.a);
+            const b = dragging === 'b' ? loose : where(w.b);
+            g = a && b ? { a, b, d: wirePath(wireStyle, a, b, seedOf(w.id), chipRects, bent ? bendDraft!.bend : w.bend) } : undefined;
+          }
+          if (!g) return null;
           const [hi, lo] = WIRE_PAINT[w.color ?? 'yellow'] ?? WIRE_PAINT.yellow;
-          const bend = bendDraft?.wire === w.id ? bendDraft.bend : w.bend;
-          const d = wirePath(wireStyle, a, b, seedOf(w.id), chipRects, bend);
           const sel = selected?.kind === 'wire' && selected.id === w.id;
           return (
-            <g
+            <WireView
               key={w.id}
-              data-wire={w.id}
-              className="fb-wire"
-              onPointerEnter={() => setHoverWire(w.id)}
-              onPointerLeave={() => setHoverWire((cur) => (cur === w.id ? null : cur))}
-              onPointerDown={(e) => {
-                if (tool.kind !== 'select') return;
-                e.stopPropagation();
-                downWire.current = w.id;
-                onDown(e as unknown as RPointerEvent<SVGSVGElement>);
-              }}
-            >
-              <path d={d} fill="none" stroke="transparent" strokeWidth="14" />
-              {(sel || lit?.wires.has(w.id)) && (
-                <path d={d} fill="none" stroke={sel ? ACCENT : netColor} strokeWidth={sel ? 11 : 10} strokeLinecap="round" strokeLinejoin="round" strokeOpacity={sel ? 0.55 : 0.4} />
-              )}
-              <path d={d} fill="none" stroke={INK} strokeWidth="6.6" strokeLinecap="round" strokeLinejoin="round" />
-              <path d={d} fill="none" stroke={v === '1' ? hi : lo} strokeWidth="4.3" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={v === 'X' ? '5 4' : undefined} opacity={v === 'Z' ? 0.7 : 1} />
-              <circle cx={a.x} cy={a.y} r="2.6" fill={INK} />
-              <circle cx={b.x} cy={b.y} r="2.6" fill={INK} />
-              {tool.kind === 'select' &&
-                (['a', 'b'] as const).map((end) => {
-                  const p = end === 'a' ? a : b;
-                  return (
-                    <circle
-                      key={end}
-                      className="fb-wire-end"
-                      cx={p.x}
-                      cy={p.y}
-                      r={sel || dragging === end ? 5 : 7}
-                      fill={sel || dragging === end ? ACCENT : 'transparent'}
-                      stroke={sel || dragging === end ? INK : 'none'}
-                      strokeWidth="1.4"
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                        downEnd.current = { wire: w.id, end };
-                        onDown(e as unknown as RPointerEvent<SVGSVGElement>);
-                      }}
-                    />
-                  );
-                })}
-            </g>
+              id={w.id}
+              d={g.d}
+              ax={g.a.x}
+              ay={g.a.y}
+              bx={g.b.x}
+              by={g.b.y}
+              v={sim.holeValue(w.a)}
+              paint={sim.holeValue(w.a) === '1' ? hi : lo}
+              glow={sel ? ACCENT : lit?.wires.has(w.id) ? netColor : null}
+              sel={sel}
+              ends={tool.kind === 'select'}
+              dragging={dragging}
+              on={wireHandlers}
+            />
           );
         })}
       </g>
@@ -828,3 +891,51 @@ const safeState = (id: string) => {
 };
 
 /** The bodies of chips and other DIP parts in bench coordinates, for wires to go around. */
+
+interface WireHandlers {
+  enter(id: string): void;
+  leave(id: string): void;
+  down(e: RPointerEvent, id: string): void;
+  endDown(e: RPointerEvent, id: string, end: 'a' | 'b'): void;
+}
+
+/** One jumper. Memoised: on a big bench only the wires whose level or selection changed redraw. */
+const WireView = memo(function WireView(p: {
+  id: string;
+  d: string;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  v: string;
+  paint: string;
+  glow: string | null;
+  sel: boolean;
+  ends: boolean;
+  dragging: 'a' | 'b' | null;
+  on: WireHandlers;
+}) {
+  const { id, d, on } = p;
+  return (
+    <g data-wire={id} className="fb-wire" onPointerEnter={() => on.enter(id)} onPointerLeave={() => on.leave(id)} onPointerDown={(e) => on.down(e, id)}>
+      <path d={d} fill="none" stroke="transparent" strokeWidth="14" />
+      {p.glow && <path d={d} fill="none" stroke={p.glow} strokeWidth={p.sel ? 11 : 10} strokeLinecap="round" strokeLinejoin="round" strokeOpacity={p.sel ? 0.55 : 0.4} />}
+      <path d={d} fill="none" stroke={INK} strokeWidth="6.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={d} fill="none" stroke={p.paint} strokeWidth="4.3" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={p.v === 'X' ? '5 4' : undefined} opacity={p.v === 'Z' ? 0.7 : 1} />
+      <circle cx={p.ax} cy={p.ay} r="2.6" fill={INK} />
+      <circle cx={p.bx} cy={p.by} r="2.6" fill={INK} />
+      {p.ends &&
+        (['a', 'b'] as const).map((end) => {
+          const x = end === 'a' ? p.ax : p.bx;
+          const y = end === 'a' ? p.ay : p.by;
+          return (
+            <g key={end} className="fb-wire-end" onPointerDown={(e) => on.endDown(e, id, end)}>
+              {/* A finger-sized target round the small visible handle. */}
+              <circle cx={x} cy={y} r="9.5" fill="transparent" />
+              {(p.sel || p.dragging === end) && <circle cx={x} cy={y} r="5" fill={ACCENT} stroke={INK} strokeWidth="1.4" />}
+            </g>
+          );
+        })}
+    </g>
+  );
+});

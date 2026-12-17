@@ -1,9 +1,9 @@
-import { useFrame, traces, TRACE_SAMPLES } from './frame';
+import { useTraceFrame, traces, TRACE_SAMPLES } from './frame';
 import { useStore } from './store';
 
 /** The logic analyser: one row per probe, newest sample on the right. */
 export function Timing() {
-  useFrame((s) => s.n);
+  useTraceFrame((s) => s.n);
   const probes = useStore((s) => s.probes);
   const W = TRACE_SAMPLES * 3;
   if (!probes.length)

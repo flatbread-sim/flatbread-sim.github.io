@@ -222,7 +222,11 @@ export class Simulator {
   }
 
   /** Process every event up to and including time `t` (ns). */
+  /** Goes up whenever anything may have changed, so a view can skip redrawing a bench that stood still. */
+  version = 0;
+
   runUntil(t: number) {
+    if (!this.queue.empty && this.queue.peekTime()! <= t) this.version++;
     let instant = -1;
     let count = 0;
     let budget = this.maxPerCall;
@@ -349,11 +353,13 @@ export class Simulator {
 
   /** Replace the circuit (after an edit). Parts that kept their id keep their state. */
   setCircuit(circuit: Circuit) {
+    this.version++;
     this.load(circuit, new Map(this.parts.map((p) => [p.inst.id, p])));
   }
 
   /** Change one part's props, such as flipping a switch or unplugging the charger. */
   setProps(partId: string, patch: Record<string, unknown>) {
+    this.version++;
     const i = this.byId.get(partId);
     if (i === undefined) throw new Error(`No part ${partId}`);
     const p = this.parts[i];
