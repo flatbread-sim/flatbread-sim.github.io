@@ -45,16 +45,23 @@ export function RunControls({ compact = false }: { compact?: boolean }) {
         )}
         {!compact && <span>{running ? 'Pause' : 'Run'}</span>}
       </button>
-      <button className="fb-btn" disabled={running} onClick={() => stepClock(clock.id)}>
-        Step
+      <button className="fb-btn" disabled={running} onClick={() => stepClock(clock.id)} aria-label="Step" title="Step one clock cycle">
+        {compact ? (
+          <svg width="14" height="12" viewBox="0 0 14 12" aria-hidden>
+            <path d="M2 1.5l7 4.5-7 4.5z" fill="currentColor" />
+            <rect x="10" y="1.5" width="2.4" height="9" rx="1" fill="currentColor" />
+          </svg>
+        ) : (
+          'Step'
+        )}
       </button>
       {!compact && (
         <button className="fb-btn" title="Power-cycle: every chip back to its power-up state; wiring stays" onClick={() => st.powerCycle()}>
           Reset
         </button>
       )}
-      {!compact && (
-        <select className="fb-hz" aria-label="Clock speed" value={HZ.includes(hz) ? hz : ''} onChange={(e) => st.setProps(clock.id, { hz: Number(e.target.value) })}>
+      {(
+        <select className={`fb-hz${compact ? ' compact' : ''}`} aria-label="Clock speed" value={HZ.includes(hz) ? hz : ''} onChange={(e) => st.setProps(clock.id, { hz: Number(e.target.value) })}>
           {!HZ.includes(hz) && <option value="">{hz} Hz</option>}
           {HZ.map((h) => (
             <option key={h} value={h}>
