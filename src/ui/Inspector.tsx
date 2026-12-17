@@ -7,6 +7,7 @@ import { hasLsDesign } from '../lab/lsDesigns';
 import { useLab } from './lab/labStore';
 import { removeBoard } from './board/BoardView';
 import { useFrame } from './frame';
+import { nameOf, PINNABLE, togglePin } from './ControlTray';
 import { benchWarnings, registry, sim, useStore, WIRE_COLORS } from './store';
 
 const VALUE_LABEL: Record<Logic, string> = { '1': 'HIGH', '0': 'LOW', Z: 'FLOAT', X: 'X' };
@@ -141,6 +142,27 @@ export function Inspector() {
             </div>
           )}
           {part.type === 'clock' && <ClockControls id={part.id} props={part.props ?? {}} />}
+          {['toggle', 'button', 'dip4', 'dip8', 'clock', 'led', 'ledbar', '7seg'].includes(part.type) && (
+            <label className="fb-labelrow">
+              Label
+              <input
+                className="fb-field"
+                key={part.id}
+                defaultValue={typeof part.props?.label === 'string' ? part.props.label : ''}
+                placeholder={nameOf(part)}
+                maxLength={16}
+                onBlur={(e) => st.setProps(part.id, { label: e.target.value.trim() })}
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              />
+            </label>
+          )}
+          {PINNABLE.has(part.type) && (
+            <div className="fb-actions">
+              <button onClick={() => togglePin(part)} title="Show a live copy in the phone's controls tray">
+                {part.props?.pinned === true ? 'Unpin from tray' : 'Pin to controls tray'}
+              </button>
+            </div>
+          )}
           {part.type === 'led' && (
             <>
               <div className="fb-row">

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { parseHole, type HoleId } from '../../board/breadboard';
 import type { Board, Circuit, PartInstance } from '../../engine/circuit';
 import { useFrame } from '../frame';
-import { dipCandidate, moduleCandidate, movedCandidate, placeKind, twoLegCandidate, type Candidate } from '../placement';
+import { MODULE_SIZE, dipCandidate, moduleCandidate, movedCandidate, placeKind, twoLegCandidate, type Candidate } from '../placement';
 import { addPart, addWire, occupancy, registry, sim, updatePart, useStore } from '../store';
 import { BoardBase, BoardDefs, StripBase } from './BoardBase';
 import { Smoke } from './Smoke';
@@ -14,6 +14,7 @@ import { boardAt, boardBounds, boardHoles, boardOf, boardTransform, holeXY, isSt
 import { ACCENT, INK, VALUE_FILL, viewFor } from './Parts';
 import { seedOf, WIRE_PAINT, wirePath } from './wirePath';
 import { chipBodies } from './chipRects';
+import { PINNABLE, togglePin, useFlash } from '../ControlTray';
 
 
 /** One end of a placed wire, picked up to move it to another hole. */
@@ -217,6 +218,16 @@ export function BoardView() {
       return;
     }
     drag.current = { kind: 'maybe', start: pt, client: { x: e.clientX, y: e.clientY }, part: downPart.current, end: downEnd.current, wire: downWire.current };
+    // Hold an LED, LED bar or display still for half a second to pin it to the controls tray.
+    const held = downPart.current;
+    if (held && PINNABLE.has(held.type) && tool.kind === 'select') {
+      const mine = drag.current;
+      window.setTimeout(() => {
+        if (drag.current !== mine) return;
+        drag.current = null;
+        togglePin(useStore.getState().circuit.parts.find((p) => p.id === held.id) ?? held);
+      }, 550);
+    }
     downPart.current = null;
     downEnd.current = null;
     downWire.current = null;
@@ -360,6 +371,22 @@ export function BoardView() {
   const lessonId = useLesson((s) => s.active);
   const lesson = lessonId ? lessonById(lessonId) : undefined;
   useLesson((s) => s.reached);
+  const flashId = useFlash((s) => s.id);
+  const flashN = useFlash((s) => s.n);
+  const flashBox = (() => {
+    const p = flashId ? circuit.parts.find((x) => x.id === flashId) : undefined;
+    if (!p) return null;
+    if (p.props?.pos) {
+      const at = partPos(p);
+      const size = MODULE_SIZE[p.type] ?? { x: 50, y: 40 };
+      return { x: at.x - 6, y: at.y - 6, w: size.x + 12, h: size.y + 12 };
+    }
+    const pts = Object.values(p.pins).map((x) => where(x)).filter((q): q is Pt => !!q);
+    if (!pts.length) return null;
+    const xs = pts.map((q) => q.x);
+    const ys = pts.map((q) => q.y);
+    return { x: Math.min(...xs) - 12, y: Math.min(...ys) - 12, w: Math.max(...xs) - Math.min(...xs) + 24, h: Math.max(...ys) - Math.min(...ys) + 24 };
+  })();
   const stepAt = lesson ? currentStep(lesson, circuit) : 0;
   const targets = lesson && stepAt < lesson.steps.length ? stepHoles(lesson.steps[stepAt], circuit) : [];
   const ghost = ghostFor();
@@ -519,6 +546,7 @@ export function BoardView() {
         })}
       </g>
 
+      {flashBox && <rect key={flashN} className="fb-flash" x={flashBox.x} y={flashBox.y} width={flashBox.w} height={flashBox.h} rx="8" pointerEvents="none" />}
       {targets.length > 0 && (
         <g className="fb-target" pointerEvents="none">
           {targets.map((h) => {

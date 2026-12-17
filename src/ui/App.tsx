@@ -1,5 +1,6 @@
 import { WORD_D, WORD_H, WORD_W } from './brandWord';
 import { useSharedBench } from './FileActions';
+import { ControlTray, useFlash } from './ControlTray';
 import { LessonPanel } from './learn/LessonPanel';
 import { currentStep, useLesson } from './learn/lessonStore';
 import { lessonById } from './learn/lessons';
@@ -38,6 +39,7 @@ export function App() {
     <>
       {narrow ? <PhoneLayout /> : <DesktopLayout />}
       <Gallery />
+      <Note />
       {shareError && (
         <div className="fb-toast" role="alert">
           {shareError}
@@ -45,6 +47,15 @@ export function App() {
       )}
     </>
   );
+}
+
+function Note() {
+  const note = useFlash((s) => s.note);
+  return note ? (
+    <div className="fb-toast" role="status">
+      {note}
+    </div>
+  ) : null;
 }
 
 /** The word half of the horizontal lockup: text ink height is 0.523 of the gate's (John's proportions). */
@@ -256,6 +267,7 @@ function PhoneLayout() {
 
 function PhoneBench() {
   const lessonOn = useLesson((s) => s.active !== null);
+  const trayOn = useStore((s) => s.tray);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const selected = useStore((s) => s.selected);
   const tool = useStore((s) => s.tool);
@@ -282,6 +294,7 @@ function PhoneBench() {
           </div>
         )}
       </section>
+      {trayOn && !sheet && <ControlTray />}
       {sheet && (
         <div className="fb-sheet">
           <div className="fb-sheet-tabs" role="tablist">
@@ -325,6 +338,13 @@ function PhoneBench() {
         </button>
         <button className={`fb-btn${sheet === 'timing' ? ' on' : ''}`} onClick={() => toggle('timing')}>
           Timing
+        </button>
+        <button className={`fb-btn icon${trayOn ? ' on' : ''}`} aria-label={trayOn ? 'Hide the controls tray' : 'Show the controls tray'} aria-pressed={trayOn} onClick={() => st.setPref('tray', !trayOn)}>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+            <rect x="1.5" y="9" width="13" height="5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            <circle cx="5" cy="11.5" r="1.2" fill="currentColor" />
+            <circle cx="11" cy="11.5" r="1.2" fill="currentColor" />
+          </svg>
         </button>
         <button className={`fb-btn icon${sheet === 'settings' ? ' on' : ''}`} aria-label="Settings" onClick={() => toggle('settings')}>
           ⚙

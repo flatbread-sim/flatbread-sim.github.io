@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { traces } from '../frame';
-import { sim, useStore } from '../store';
+import { sim, useStore, withDefaultPins } from '../store';
 import { lessonById, loadDone, saveDone, stepState, tourStepMet, type Lesson } from './lessons';
 import type { Circuit } from '../../engine/circuit';
 
@@ -29,7 +29,7 @@ export const useLesson = create<LessonStore>((set, get) => ({
     const l = lessonById(id);
     if (!l) return;
     const st = useStore.getState();
-    const built = l.start();
+    const built = withDefaultPins(l.start());
     st.edit((c) => ({ ...built, chips: c.chips }));
     st.select(null);
     traces.clear();

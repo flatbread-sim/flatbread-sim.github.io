@@ -91,6 +91,8 @@ interface Prefs {
   /** Hovering a hole or wire lights up its whole net. */
   netHighlight: boolean;
   theme: Theme;
+  /** The phone's controls tray is showing. */
+  tray: boolean;
 }
 
 function loadCircuit(): Circuit {
@@ -108,7 +110,7 @@ function loadCircuit(): Circuit {
 }
 
 function loadPrefs(): Prefs {
-  const fallback: Prefs = { wireStyle: 'curved', wireColor: 'yellow', floating: 'ttl', wiresFollow: true, netHighlight: true, theme: 'night' };
+  const fallback: Prefs = { wireStyle: 'curved', wireColor: 'yellow', floating: 'ttl', wiresFollow: true, netHighlight: true, theme: 'night', tray: true };
   try {
     return { ...fallback, ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<Prefs>) };
   } catch {
@@ -285,10 +287,10 @@ export const useStore = create<Store>((set, get) => ({
   setPref(key, value) {
     if (key === 'floating') sim.setFloatingPolicy(value as FloatingPolicy);
     set({ [key]: value } as Partial<Store>);
-    const { wireStyle, wireColor, floating, wiresFollow, netHighlight, theme } = get();
+    const { wireStyle, wireColor, floating, wiresFollow, netHighlight, theme, tray } = get();
     if (key === 'theme') document.documentElement.dataset.theme = value as string;
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ wireStyle, wireColor, floating, wiresFollow, netHighlight, theme }));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ wireStyle, wireColor, floating, wiresFollow, netHighlight, theme, tray }));
     } catch {
       /* private mode: keep the choice for this visit */
     }
@@ -322,7 +324,7 @@ export const useStore = create<Store>((set, get) => ({
   loadTemplate(id) {
     const t = TEMPLATES.find((x) => x.id === id);
     if (!t) return;
-    const built = t.build();
+    const built = withDefaultPins(t.build());
     get().edit((c) => ({ ...built, chips: c.chips }));
     get().select(null);
     traces.clear();
@@ -354,6 +356,17 @@ export const useStore = create<Store>((set, get) => ({
     traces.clear();
   },
 }));
+
+/**
+ * A ready-made bench's outputs pinned to the phone's controls tray: every
+ * 7-segment display, and the LEDs and LED bars too when there are only a few.
+ */
+export function withDefaultPins(c: Circuit): Circuit {
+  if (c.parts.some((p) => p.props?.pinned !== undefined)) return c;
+  const shown = c.parts.filter((p) => p.type === 'led' || p.type === 'ledbar');
+  const pin = (p: PartInstance) => p.type === '7seg' || ((p.type === 'led' || p.type === 'ledbar') && shown.length <= 6);
+  return { ...c, parts: c.parts.map((p) => (pin(p) ? { ...p, props: { ...(p.props ?? {}), pinned: true } } : p)) };
+}
 
 // ------------------------------------------------------------ edit helpers
 

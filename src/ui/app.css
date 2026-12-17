@@ -407,3 +407,42 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fb-lessons li button.on { background: var(--segon); color: var(--text); box-shadow: inset 2px 0 0 var(--amber); }
 .fb-lessons li.soon span { display: block; padding: 6px 10px; font-size: 12.5px; color: var(--faint); opacity: 0.7; }
 .fb-tick { color: var(--hi); }
+
+/* ---------------------------------------------------------------- controls tray (phone) */
+.fb-labelrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0; font-size: 13px; color: var(--dim); }
+.fb-labelrow .fb-field { width: 140px; }
+.fb-ctray { flex: none; display: flex; align-items: stretch; gap: 8px; overflow-x: auto; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--panel); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.fb-ctray::-webkit-scrollbar { display: none; }
+.fb-ctray-item { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 5px; min-width: 64px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line2); background: var(--menu); }
+.fb-ctray-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 10.5px 'JetBrains Mono', monospace; letter-spacing: 0.3px; color: var(--dim); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.fb-ctray-edit { width: 90px; height: 20px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--accentline); background: var(--input); color: var(--text); font: 600 11px 'JetBrains Mono', monospace; }
+.fb-ctray-toggle { position: relative; width: 52px; height: 30px; padding: 0; border-radius: 15px; border: 1px solid var(--line2); background: #2a2f36; touch-action: manipulation; }
+.fb-ctray-toggle i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #9aa1ab; transition: left 0.12s, background 0.12s; }
+.fb-ctray-toggle.on { background: var(--accentbg); border-color: var(--accentline); }
+.fb-ctray-toggle.on i { left: 25px; background: var(--amber); }
+.fb-ctray-push { width: 52px; height: 34px; border-radius: 17px; border: 1px solid #7a2a24; background: #c2392f; color: #fff; font: 700 10px 'JetBrains Mono', monospace; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; box-shadow: 0 3px 0 #6d1f19; }
+.fb-ctray-push.on { transform: translateY(2px); box-shadow: 0 1px 0 #6d1f19; background: #e5483b; }
+.fb-ctray-dip { display: flex; gap: 3px; padding: 3px; border-radius: 6px; background: #c2392f; }
+.fb-ctray-dip button { display: flex; flex-direction: column; align-items: center; justify-content: space-between; width: 24px; height: 40px; padding: 3px 0 2px; border: 0; border-radius: 3px; background: #f3efe6; touch-action: manipulation; }
+.fb-ctray-dip button i { width: 14px; height: 14px; border-radius: 2px; background: #3a3d44; transform: translateY(14px); transition: transform 0.1s; }
+.fb-ctray-dip button.on i { transform: translateY(0); }
+.fb-ctray-dip small { font: 600 8.5px 'JetBrains Mono', monospace; color: #6b727c; }
+.fb-ctray-clock { display: flex; align-items: center; gap: 5px; }
+.fb-ctray-clock .fb-run { min-width: 38px; padding: 0 10px; }
+.fb-ctray-clock .fb-btn { padding: 0 9px; }
+.fb-ctray-sep { flex: none; width: 1px; margin: 4px 2px; background: var(--line2); }
+.fb-ctray-item.out { min-width: 54px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.fb-ctray-led { width: 22px; height: 22px; border-radius: 50%; background: #3a1f1d; border: 2px solid #1f2227; }
+.fb-ctray-led.on { background: #ff5a4a; box-shadow: 0 0 10px #ff5a4a; }
+.fb-ctray-led.c-green.on { background: #3dd68c; box-shadow: 0 0 10px #3dd68c; }
+.fb-ctray-led.c-yellow.on { background: #ffd23f; box-shadow: 0 0 10px #ffd23f; }
+.fb-ctray-led.c-blue.on { background: #4d9bff; box-shadow: 0 0 10px #4d9bff; }
+.fb-ctray-led.c-white.on { background: #fff; box-shadow: 0 0 10px #fff; }
+.fb-ctray-bar { display: flex; gap: 2px; padding: 3px; border-radius: 3px; background: #1f2227; }
+.fb-ctray-bar i { width: 6px; height: 22px; border-radius: 1px; background: #4a1f1c; }
+.fb-ctray-bar i.on { background: #ff5a4a; box-shadow: 0 0 6px #ff5a4a; }
+.fb-ctray-digit { width: 26px; height: 40px; padding: 2px; border-radius: 3px; background: #1f2227; }
+.fb-ctray-digit path { fill: #3a1f1d; }
+.fb-ctray-digit path.on { fill: #ff5a4a; }
+.fb-flash { fill: var(--amber); fill-opacity: 0.12; stroke: var(--amber); stroke-width: 2.5; animation: fb-flash 0.6s ease-out forwards; }
+@keyframes fb-flash { from { opacity: 1; } to { opacity: 0; } }
