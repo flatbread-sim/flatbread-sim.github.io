@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/brand/flatbread-lockup-white.svg" />
-    <img src="public/brand/flatbread-lockup-charcoal.svg" alt="flatbread" width="420" />
+    <source media="(prefers-color-scheme: dark)" srcset="public/brand/flatbread-lockup-white.svg?v=2" />
+    <img src="public/brand/flatbread-lockup-charcoal.svg?v=2" alt="flatbread" width="420" />
   </picture>
 </p>
 
