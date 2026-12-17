@@ -21,16 +21,23 @@ import { PINNABLE, togglePin, useFlash } from '../ControlTray';
 type WireEnd = { wire: string; end: 'a' | 'b' };
 /** Everything on the bench, with a margin: the charger and modules sit left of the board. */
 const HOME = { x: -150, y: -20, w: 1130, h: 370 };
-/** On a narrow screen, start zoomed on the left of the bench; drag to pan. */
-const HOME_NARROW = { x: -145, y: -10, w: 470, h: 350 };
-const home = () => (window.innerWidth < 820 ? HOME_NARROW : fitBoards(useStore.getState().circuit.boards));
+/** Every screen starts with the whole circuit in view; zoom in from there. */
+const home = () => fitBoards(useStore.getState().circuit.boards);
 
-/** A view that shows every board, with room on the left for the charger and modules. */
+/** A view that shows every board and module, with room on the left for the charger. */
 function fitBoards(boards: Board[]): typeof HOME {
-  if (boards.length <= 1 && !(boards[0]?.x || boards[0]?.y || boards[0]?.rot)) return HOME;
+  const parts = useStore.getState().circuit.parts.filter((p) => p.props?.pos);
+  if (boards.length <= 1 && !(boards[0]?.x || boards[0]?.y || boards[0]?.rot) && !parts.some((p) => partPos(p).x < -140 || partPos(p).y > 330)) return HOME;
   setLayout(boards);
-  const rs = boards.map(boardBounds);
-  const x0 = Math.min(...rs.map((r) => r.x)) - 150;
+  const rs = [
+    ...boards.map(boardBounds),
+    ...parts.map((p) => {
+      const at = partPos(p);
+      const size = MODULE_SIZE[p.type] ?? { x: 50, y: 40 };
+      return { x: at.x, y: at.y, w: size.x, h: size.y };
+    }),
+  ];
+  const x0 = Math.min(Math.min(...boards.map(boardBounds).map((r) => r.x)) - 150, ...rs.map((r) => r.x - 20));
   const y0 = Math.min(...rs.map((r) => r.y)) - 40;
   const x1 = Math.max(...rs.map((r) => r.x + r.w)) + 30;
   const y1 = Math.max(...rs.map((r) => r.y + r.h)) + 30;
@@ -79,6 +86,16 @@ export function BoardView() {
     setView(fitBoards(boards));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boardKey]);
+
+  // A whole new bench (template, lesson, opened file, cleared bench) starts fitted too.
+  const fitN = useStore((s) => s.fitN);
+  const firstFit = useRef(fitN);
+  useEffect(() => {
+    if (fitN === firstFit.current) return;
+    firstFit.current = fitN;
+    setView(fitBoards(useStore.getState().circuit.boards));
+  }, [fitN]);
+  const zoomBy = (k: number) => setView((v) => zoomAbout(v, { x: v.x + v.w / 2, y: v.y + v.h / 2 }, k));
 
   const toSvg = useCallback((cx: number, cy: number): Pt => {
     const svg = svgRef.current!;
@@ -438,6 +455,7 @@ export function BoardView() {
   const pending = wireFrom ? where(wireFrom) : tool.kind === 'place' && tool.first ? where(tool.first) : null;
 
   return (
+    <>
     <svg
       ref={svgRef}
       className={`fb-canvas tool-${tool.kind}`}
@@ -567,6 +585,18 @@ export function BoardView() {
       {tool.kind !== 'select' && pointer && <HoleCursor at={holeAt(pointer)} where={where} free={isFree} />}
       <Smoke />
     </svg>
+    <div className="fb-zoom" role="group" aria-label="Zoom">
+      <button aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(1.4)}>
+        −
+      </button>
+      <button className="fit" title="Fit the whole circuit on screen" onClick={() => setView(fitBoards(boards))}>
+        Fit
+      </button>
+      <button aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(1 / 1.4)}>
+        +
+      </button>
+    </div>
+    </>
   );
 }
 

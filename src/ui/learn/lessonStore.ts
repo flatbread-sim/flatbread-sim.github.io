@@ -33,7 +33,7 @@ export const useLesson = create<LessonStore>((set, get) => ({
     st.edit((c) => ({ ...built, chips: c.chips }));
     st.select(null);
     traces.clear();
-    useStore.setState({ probes: [] });
+    useStore.setState((s) => ({ probes: [], fitN: s.fitN + 1 }));
     st.setMode('bench');
     set({ active: id, reached: 0 });
     advanceTour();

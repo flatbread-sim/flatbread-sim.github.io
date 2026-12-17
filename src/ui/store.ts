@@ -164,6 +164,8 @@ interface Store extends Prefs {
   addProbe(hole: HoleId, label: string): void;
   removeProbe(hole: HoleId): void;
   reset(): void;
+  /** Bumped when a whole new bench is loaded, so the view fits it. */
+  fitN: number;
   /** Empty the bench: one board and the charger. Undoable. */
   clear(): void;
   /** Replace the bench with a ready-made build. Undo brings the old bench back. */
@@ -316,12 +318,13 @@ export const useStore = create<Store>((set, get) => ({
     get().edit(() => ({ ...c, chips }));
     get().select(null);
     traces.clear();
-    set({ probes: [] });
+    set({ probes: [], fitN: get().fitN + 1 });
   },
   loadExample(name) {
     get().loadTemplate(name);
   },
   gallery: false,
+  fitN: 0,
   setGallery: (gallery) => set({ gallery }),
   loadTemplate(id) {
     const t = TEMPLATES.find((x) => x.id === id);
@@ -338,7 +341,7 @@ export const useStore = create<Store>((set, get) => ({
             const hole = p?.pins[pin];
             return hole ? [{ hole, label }] : [];
           });
-    set({ probes });
+    set({ probes, fitN: get().fitN + 1 });
   },
   clear() {
     get().edit((c) => {
@@ -351,6 +354,7 @@ export const useStore = create<Store>((set, get) => ({
       };
     });
     get().select(null);
+    set({ fitN: get().fitN + 1 });
   },
   powerCycle() {
     sim.setCircuit({ ...get().circuit, parts: [] });
