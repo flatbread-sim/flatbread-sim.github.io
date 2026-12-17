@@ -80,7 +80,7 @@ const SAP1_PROBES = [
 const SAVE_KEY = 'flatbread.circuit.v1';
 const PREFS_KEY = 'flatbread.prefs.v1';
 
-export type Theme = 'night' | 'day' | 'mint';
+export type Theme = 'night' | 'day' | 'slate';
 
 interface Prefs {
   wireStyle: WireStyle;
@@ -112,7 +112,9 @@ function loadCircuit(): Circuit {
 function loadPrefs(): Prefs {
   const fallback: Prefs = { wireStyle: 'curved', wireColor: 'yellow', floating: 'ttl', wiresFollow: true, netHighlight: true, theme: 'night', tray: true };
   try {
-    return { ...fallback, ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<Prefs>) };
+    const p = { ...fallback, ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<Prefs>) };
+    if ((p.theme as string) === 'mint') p.theme = 'slate'; // the old name for the coral-and-mint theme
+    return p;
   } catch {
     return fallback;
   }

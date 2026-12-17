@@ -144,7 +144,7 @@ export function ThemeSetting() {
           [
             ['night', 'Night'],
             ['day', 'Day'],
-            ['mint', 'Mint'],
+            ['slate', 'Slate'],
           ] as const
         ).map(([v, label]) => (
           <button key={v} role="radio" aria-checked={theme === v} className={theme === v ? 'on' : ''} onClick={() => useStore.getState().setPref('theme', v)}>

@@ -234,20 +234,21 @@ button:disabled { opacity: 0.4; cursor: default; }
   --chipbg: #fbf8f1; --menu: #fffdf8; --cell: #e9e3d6; --segon: #ffffff; --bench: #e7e1d3; --benchdot: #d4ccba;
   --soft: #3a3631; --input: #fffdf8; --hibg: #d3efdf; --accentbg: #fdecc4; --accentline: #e2b968;
 }
-/* Mint: charcoal, coral and toothpaste green. */
-:root[data-theme='mint'] {
-  --bg: #1c1e20; --panel: #232629; --panel2: #282b2f; --well: #191b1d; --line: #33373b; --line2: #3b4045;
-  --text: #ecefee; --dim: #a3aaa8; --faint: #747c7a; --amber: #ff6f61; --accent: #ff6f61; --hi: #7fe5c3; --lo: #616a68;
-  --chipbg: #232629; --menu: #26292c; --cell: #2c3033; --segon: #33373b; --bench: #17191b; --benchdot: #2a2e31;
-  --soft: #d3d9d7; --input: #151719; --hibg: #1d4a3d; --strip: #8fe8c9; --accentbg: #3a2522; --accentline: #7a3c35;
+/* Slate: coral and mint green on a lighter gray. */
+:root[data-theme='slate'] {
+  --bg: #2c2f33; --panel: #34383d; --panel2: #393d43; --well: #292c30; --line: #454a50; --line2: #4f555b;
+  --text: #f0f2f1; --dim: #b8bfbd; --faint: #aab2b0; --amber: #ff9184; --accent: #ff6f61; --hi: #7fe5c3; --lo: #737c7a; --fl: #b9a4ff;
+  --danger: #ff9d92; --dangerbg: #4a2a27; --dangerline: #6a3a35; --flbg: #3d3657;
+  --chipbg: #34383d; --menu: #383c42; --cell: #3e4349; --segon: #454a50; --bench: #26292d; --benchdot: #3b4045;
+  --soft: #dde2e0; --input: #222528; --hibg: #24564a; --strip: #8fe8c9; --accentbg: #4a302c; --accentline: #8a463e;
 }
 .fb-name { width: 100%; margin: 0 0 4px; padding: 2px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 17px; font-weight: 700; }
 .fb-name:hover { border-color: var(--line2); }
 .fb-name:focus { outline: none; border-color: var(--amber); background: var(--input); }
 
-/* Scrollbars that match the theme: dark in Night and Mint, light in Day. */
+/* Scrollbars that match the theme: dark in Night and Slate, light in Day. */
 :root { color-scheme: dark; --scroll: #33383c; --scrollhover: #434a4f; }
-:root[data-theme='mint'] { --scroll: #33383c; --scrollhover: #434a4f; }
+:root[data-theme='slate'] { --scroll: #4f555b; --scrollhover: #5f666d; }
 :root[data-theme='day'] { color-scheme: light; --scroll: #cfc6b2; --scrollhover: #b8ae98; }
 * { scrollbar-color: var(--scroll) transparent; scrollbar-width: thin; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -259,7 +260,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 /* ------------------------------------------------------------- gate lab */
 :root { --labgate: #f4f1ea; --labink: #2a2622; --labchip: #2a2c31; --labbg: #17191b; }
 :root[data-theme='day'] { --labgate: #fffdf8; --labink: #2a2622; --labbg: #e7e1d3; }
-:root[data-theme='mint'] { --labgate: #f1f6f4; --labink: #1f2423; --labbg: #17191b; }
+:root[data-theme='slate'] { --labgate: #f1f6f4; --labink: #1f2423; --labbg: #26292d; }
 .fb-mode button { min-width: 0; white-space: nowrap; }
 .fb-lab-tag { font-size: 12px; }
 .fb-lab { position: relative; flex: 1; min-height: 0; height: 100%; background: var(--bench); }
