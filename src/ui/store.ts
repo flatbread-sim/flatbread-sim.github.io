@@ -318,6 +318,8 @@ export const useStore = create<Store>((set, get) => ({
   },
   reset() {
     get().edit((c) => ({ ...starterCircuit(), chips: c.chips }));
+    traces.clear();
+    set({ probes: STARTER_PROBES });
   },
   loadBench(c) {
     syncChips(c);
@@ -366,7 +368,9 @@ export const useStore = create<Store>((set, get) => ({
       };
     });
     get().select(null);
-    set({ fitN: get().fitN + 1 });
+    // The old bench's timing probes go with it.
+    traces.clear();
+    set({ probes: [], fitN: get().fitN + 1 });
   },
   powerCycle() {
     sim.setCircuit({ ...get().circuit, parts: [] });

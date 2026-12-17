@@ -252,3 +252,18 @@ test.describe('wire bending', () => {
     expect((await middle(page, w.id)).d).toBe(m.d);
   });
 });
+
+test.describe('timing probes', () => {
+  test('a new bench starts with its own probes, never the old bench’s', async ({ page }) => {
+    await fresh(page);
+    const labels = () => page.locator('.fb-trace-label').allTextContents();
+    await loadTemplate(page, 'SAP-1');
+    if (isPhone(page)) return; // the timing strip is a sheet on phones; the store logic is the same
+    expect(await labels()).toEqual(['CLK', 'T0', 'T1', 'T2', 'HLT']);
+    await menu(page, 'Clear the bench');
+    expect(await labels()).toEqual([]);
+    await loadTemplate(page, 'SAP-1');
+    await loadTemplate(page, 'Blank bench');
+    expect(await labels()).toEqual([]);
+  });
+});
