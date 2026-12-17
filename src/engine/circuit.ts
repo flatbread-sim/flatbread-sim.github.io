@@ -19,6 +19,19 @@ export interface Wire {
   a: HoleId;
   b: HoleId;
   color?: string;
+  /**
+   * A shape the user dragged the wire into, its ends staying put. An offset
+   * from the midpoint of the two ends, so it rides along when the ends move.
+   * Curved wires: the bow's control point. Straight wires: where the middle
+   * run sits, across ('h', at y) or down ('v', at x). Spaghetti ignores it.
+   */
+  bend?: WireBend;
+}
+
+export interface WireBend {
+  x: number;
+  y: number;
+  dir?: 'h' | 'v';
 }
 
 export interface Board {

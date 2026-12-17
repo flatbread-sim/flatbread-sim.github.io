@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { TEMPLATES } from '../src/ui/examples/templates';
 import { LESSONS, applyStep } from '../src/ui/learn/lessons';
 import { setLayout, holeXY } from '../src/ui/board/geometry';
@@ -36,4 +36,21 @@ it('curved jumpers go around chips, not over them', () => {
     const allowed: Record<string, number> = { sap1: 15, sap1prog: 15, bus: 4, alu: 2, seg: 2, chain: 1 };
     expect(bad, id).toBeLessThanOrEqual(allowed[id] ?? 0);
   }
+});
+
+describe('wire bends', () => {
+  const a = { x: 0, y: 0 };
+  const b = { x: 100, y: 60 };
+  it('slide a straight wire’s middle run without adding corners', async () => {
+    const { straightPoints, wirePath } = await import('../src/ui/board/wirePath');
+    expect(straightPoints(a, b, 1, [], { x: 0, y: -50, dir: 'h' })).toEqual([a, { x: 0, y: -20 }, { x: 100, y: -20 }, b]);
+    expect(straightPoints(a, b, 1, [], { x: 70, y: 0, dir: 'v' })).toEqual([a, { x: 120, y: 0 }, { x: 120, y: 60 }, b]);
+    // one straight run has no corner to slide: the bend is ignored
+    expect(wirePath('straight', a, { x: 100, y: 0 }, 1, [], { x: 0, y: 40, dir: 'h' })).toBe('M0 0 L100 0');
+  });
+  it('move a curved wire’s control point, ends fixed, and leave spaghetti alone', async () => {
+    const { wirePath } = await import('../src/ui/board/wirePath');
+    expect(wirePath('curved', a, b, 1, [], { x: 10, y: -80 })).toBe('M0 0 Q60 -50 100 60');
+    expect(wirePath('spaghetti', a, b, 1, [], { x: 10, y: -80 })).toBe(wirePath('spaghetti', a, b, 1, []));
+  });
 });

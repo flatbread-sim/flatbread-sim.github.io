@@ -54,7 +54,7 @@ export function Inspector() {
           <p className="fb-dim mono">
             {shortHole(w.a)} → {shortHole(w.b)}
           </p>
-          <p className="fb-dim">Drag either end to move it to another hole.</p>
+          <p className="fb-dim">Drag either end to move it to another hole. Drag the middle to move it out of the way (curved, or a straight wire with corners); double-tap it to put it back.</p>
           <div className="fb-row">
             Net value <Value v={sim.holeValue(w.a)} />
           </div>
@@ -72,6 +72,7 @@ export function Inspector() {
           </div>
           <div className="fb-actions">
             <button onClick={() => st.addProbe(w.a, shortHole(w.a))}>Add to timing</button>
+            {w.bend && <button onClick={() => st.edit((cc) => ({ ...cc, wires: cc.wires.map((x) => (x.id === w.id ? { ...x, bend: undefined } : x)) }))}>Reset shape</button>}
             <button className="danger" onClick={() => del(w.id)}>
               Remove wire
             </button>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { parseHole, type HoleId } from '../../board/breadboard';
-import type { Board, Circuit, PartInstance } from '../../engine/circuit';
+import type { Board, Circuit, PartInstance, WireBend } from '../../engine/circuit';
 import { useFrame } from '../frame';
 import { MODULE_SIZE, dipCandidate, moduleCandidate, movedCandidate, placeKind, twoLegCandidate, type Candidate } from '../placement';
 import { addPart, addWire, occupancy, registry, sim, updatePart, useStore } from '../store';
@@ -12,7 +12,7 @@ import { lessonById, stepHoles } from '../learn/lessons';
 import { stripKey } from '../../board/breadboard';
 import { boardAt, boardBounds, boardHoles, boardOf, boardTransform, holeXY, isRailStrip, isStrip, JACKS, localHoleXY, nearestHole, nearestHoleAnywhere, toBench, partPos, PITCH, setLayout, type Pt } from './geometry';
 import { ACCENT, INK, VALUE_FILL, viewFor } from './Parts';
-import { seedOf, WIRE_PAINT, wirePath } from './wirePath';
+import { midOf, nearChips, seedOf, straightPoints, WIRE_PAINT, wirePath } from './wirePath';
 import { chipBodies } from './chipRects';
 import { PINNABLE, togglePin, useFlash } from '../ControlTray';
 
@@ -49,7 +49,8 @@ type Drag =
   | { kind: 'wireEnd'; end: WireEnd }
   | { kind: 'pan'; client: Pt; view: typeof HOME }
   | { kind: 'move'; start: Pt; orig: PartInstance; cand: Candidate | null }
-  | { kind: 'board'; start: Pt; orig: Board };
+  | { kind: 'board'; start: Pt; orig: Board }
+  | { kind: 'bend'; wire: string; start: Pt; orig: WireBend };
 
 export function BoardView() {
   useFrame((s) => s.n);
@@ -72,6 +73,10 @@ export function BoardView() {
   const downBoard = useRef<Board | null>(null);
   const [boardDrag, setBoardDrag] = useState<Board | null>(null);
   const [dragEnd, setDragEnd] = useState<WireEnd | null>(null);
+  /** A wire's shape while it is being dragged out of the way. */
+  const [bendDraft, setBendDraft] = useState<{ wire: string; bend: WireBend } | null>(null);
+  /** The last tap on a wire, to spot a double tap (which puts its shape back). */
+  const lastWireTap = useRef<{ id: string; t: number } | null>(null);
   const [hoverWire, setHoverWire] = useState<string | null>(null);
   const hoverHole = useStore((s) => s.hoverHole);
   const touches = useRef(new Map<number, Pt>());
@@ -219,6 +224,37 @@ export function BoardView() {
     downPart.current = part;
   };
 
+  /**
+   * Where a bend drag on a wire starts from, or null if this wire cannot be
+   * bent: spaghetti, or a straight wire that is one straight run (it has no
+   * corner to slide, and we never add new ones).
+   */
+  const bendStart = (id: string, pt: Pt): WireBend | null => {
+    const w = circuit.wires.find((x) => x.id === id);
+    const a = w && where(w.a);
+    const b = w && where(w.b);
+    if (!w || !a || !b) return null;
+    const m = midOf(a, b);
+    if (wireStyle === 'curved') return w.bend && !w.bend.dir ? w.bend : { x: 2 * (pt.x - m.x), y: 2 * (pt.y - m.y) };
+    if (wireStyle !== 'straight') return null;
+    const pts = straightPoints(a, b, seedOf(w.id), nearChips('straight', a, b, chipRects), w.bend);
+    // Only a run between two corners can slide; the runs into the holes stay where they are.
+    let best: WireBend | null = null;
+    let bestD = Infinity;
+    for (let i = 1; i + 2 < pts.length; i++) {
+      const p = pts[i];
+      const q = pts[i + 1];
+      const across = p.y === q.y;
+      const t = across ? Math.max(Math.min(p.x, q.x), Math.min(Math.max(p.x, q.x), pt.x)) : Math.max(Math.min(p.y, q.y), Math.min(Math.max(p.y, q.y), pt.y));
+      const dist = across ? Math.hypot(t - pt.x, p.y - pt.y) : Math.hypot(p.x - pt.x, t - pt.y);
+      if (dist < bestD) {
+        bestD = dist;
+        best = across ? { x: 0, y: p.y - m.y, dir: 'h' } : { x: p.x - m.x, y: 0, dir: 'v' };
+      }
+    }
+    return best;
+  };
+
   const onDown = (e: RPointerEvent<SVGSVGElement>) => {
     const pt = toSvg(e.clientX, e.clientY);
     touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -273,12 +309,30 @@ export function BoardView() {
         setDragEnd(d.end);
         return;
       }
+      // A selected wire dragged by its middle bends out of the way; its ends stay put.
+      if (!d.end && d.wire && tool.kind === 'select' && sel?.kind === 'wire' && sel.id === d.wire) {
+        const orig = bendStart(d.wire, d.start);
+        if (orig) {
+          drag.current = { kind: 'bend', wire: d.wire, start: d.start, orig };
+          setBendDraft({ wire: d.wire, bend: orig });
+          return;
+        }
+      }
       if (d.part && tool.kind === 'select' && sel?.kind === 'part' && sel.id === d.part.id) {
         drag.current = { kind: 'move', start: d.start, orig: d.part, cand: null };
       } else drag.current = { kind: 'pan', client: d.client, view };
     }
     const cur = drag.current!;
     if (cur.kind === 'wireEnd') return;
+    if (cur.kind === 'bend') {
+      const dx = pt.x - cur.start.x;
+      const dy = pt.y - cur.start.y;
+      const o = cur.orig;
+      // A curve's middle moves half as far as its control point, so the control point moves twice the drag.
+      const bend = o.dir === 'h' ? { ...o, y: o.y + dy } : o.dir === 'v' ? { ...o, x: o.x + dx } : { x: o.x + 2 * dx, y: o.y + 2 * dy };
+      setBendDraft({ wire: cur.wire, bend });
+      return;
+    }
     if (cur.kind === 'board') {
       const snap = (v: number) => Math.round(v / PITCH) * PITCH;
       setBoardDrag({ ...cur.orig, x: (cur.orig.x ?? 0) + snap(pt.x - cur.start.x), y: (cur.orig.y ?? 0) + snap(pt.y - cur.start.y) });
@@ -302,6 +356,7 @@ export function BoardView() {
     setMoveCand(null);
     setDragEnd(null);
     setBoardDrag(null);
+    setBendDraft(null);
   };
 
   const onUp = (e: RPointerEvent<SVGSVGElement>) => {
@@ -313,7 +368,16 @@ export function BoardView() {
     setDragEnd(null);
     const moved = boardDrag;
     setBoardDrag(null);
+    const bent = bendDraft;
+    setBendDraft(null);
     if (!d) return;
+    if (d.kind === 'bend') {
+      if (bent) {
+        const bend = { ...bent.bend, x: Math.round(bent.bend.x), y: Math.round(bent.bend.y) };
+        useStore.getState().edit((c) => ({ ...c, wires: c.wires.map((x) => (x.id === bent.wire ? { ...x, bend } : x)) }));
+      }
+      return;
+    }
     if (d.kind === 'board') {
       if (moved && (moved.x !== d.orig.x || moved.y !== d.orig.y)) {
         useStore.getState().edit((c) => ({ ...c, boards: c.boards.map((b) => (b.id === moved.id ? { ...b, x: moved.x, y: moved.y } : b)) }));
@@ -331,7 +395,17 @@ export function BoardView() {
     }
     if (d.kind === 'maybe') {
       const wire = d.end?.wire ?? d.wire;
-      if (wire && tool.kind === 'select') useStore.getState().select({ kind: 'wire', id: wire });
+      if (wire && tool.kind === 'select') {
+        // A double tap on a wire puts back the shape it had before any bend.
+        const now = performance.now();
+        const last = lastWireTap.current;
+        lastWireTap.current = { id: wire, t: now };
+        if (last?.id === wire && now - last.t < 400 && circuit.wires.find((x) => x.id === wire)?.bend) {
+          useStore.getState().edit((c) => ({ ...c, wires: c.wires.map((x) => (x.id === wire ? { ...x, bend: undefined } : x)) }));
+          lastWireTap.current = null;
+        }
+        useStore.getState().select({ kind: 'wire', id: wire });
+      }
       else tap(d.start, d.part);
     }
     else if (d.kind === 'move' && d.cand?.ok) {
@@ -523,11 +597,13 @@ export function BoardView() {
           if (!a || !b) return null;
           const v = sim.holeValue(w.a);
           const [hi, lo] = WIRE_PAINT[w.color ?? 'yellow'] ?? WIRE_PAINT.yellow;
-          const d = wirePath(wireStyle, a, b, seedOf(w.id), chipRects);
+          const bend = bendDraft?.wire === w.id ? bendDraft.bend : w.bend;
+          const d = wirePath(wireStyle, a, b, seedOf(w.id), chipRects, bend);
           const sel = selected?.kind === 'wire' && selected.id === w.id;
           return (
             <g
               key={w.id}
+              data-wire={w.id}
               className="fb-wire"
               onPointerEnter={() => setHoverWire(w.id)}
               onPointerLeave={() => setHoverWire((cur) => (cur === w.id ? null : cur))}

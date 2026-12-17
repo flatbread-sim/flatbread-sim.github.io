@@ -215,3 +215,40 @@ test.describe('phone navigation', () => {
     expect(await vb()).toBe(fitted);
   });
 });
+
+test.describe('wire bending', () => {
+  /** The screen point halfway along a wire's drawn path. */
+  const middle = (page: import('@playwright/test').Page, id: string) =>
+    page.evaluate((id) => {
+      const path = document.querySelector(`[data-wire="${id}"] path`) as SVGPathElement;
+      const p = path.getPointAtLength(path.getTotalLength() / 2);
+      const m = path.getScreenCTM()!;
+      return { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f, d: path.getAttribute('d') };
+    }, id);
+
+  test('a selected curved wire drags out of the way with its ends in place, and a double tap puts it back', async ({ page }) => {
+    test.skip(isPhone(page), 'mouse drag; the phone uses the same code path');
+    await fresh(page);
+    await loadTemplate(page, 'Register and bus');
+    const before = (await saved(page))!;
+    // a longish wire between two board holes
+    const w = before.wires.filter((x) => !x.a.includes('.OUT') && !x.b.includes('.OUT')).at(-1)!;
+    const m = await middle(page, w.id);
+    await page.mouse.click(m.x, m.y);
+    await page.mouse.move(m.x, m.y);
+    await page.mouse.down();
+    await page.mouse.move(m.x + 20, m.y + 30, { steps: 4 });
+    await page.mouse.move(m.x + 40, m.y + 60, { steps: 4 });
+    await page.mouse.up();
+    const after = (await saved(page))!.wires.find((x) => x.id === w.id) as { a: string; b: string; bend?: { x: number; y: number } };
+    expect(after.a).toBe(w.a);
+    expect(after.b).toBe(w.b);
+    expect(after.bend).toBeTruthy();
+    expect((await middle(page, w.id)).d).not.toBe(m.d);
+    // double tap: back to the shape it had
+    const m2 = await middle(page, w.id);
+    await page.mouse.dblclick(m2.x, m2.y);
+    await expect.poll(async () => ((await saved(page))!.wires.find((x) => x.id === w.id) as { bend?: unknown }).bend).toBeUndefined();
+    expect((await middle(page, w.id)).d).toBe(m.d);
+  });
+});

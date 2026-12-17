@@ -1,5 +1,7 @@
 import type { Pt } from './geometry';
 
+import type { WireBend } from '../../engine/circuit';
+
 export type WireStyle = 'straight' | 'curved' | 'spaghetti';
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -219,8 +221,43 @@ function curvedPath(a: Pt, b: Pt, c: Pt, seed: number, rs: Rect[]): string {
 
 const cache = new Map<string, string>();
 
-/** A wire's path. `chips` are bodies to go around rather than over. */
-export function wirePath(style: WireStyle, a: Pt, b: Pt, seed: number, chips: Rect[] = []): string {
+/** The midpoint of a wire's ends, which a bend is measured from. */
+export const midOf = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+/**
+ * The corner points of a straight wire. A bend slides the middle run to
+ * where it was dragged; a wire with no corner (one straight run) has nothing
+ * to slide and ignores it.
+ */
+export function straightPoints(a: Pt, b: Pt, seed: number, rs: Rect[], bend?: WireBend): Pt[] {
+  if (bend?.dir && a.x !== b.x && a.y !== b.y) {
+    const m = midOf(a, b);
+    if (bend.dir === 'h') {
+      const y = r1(m.y + bend.y);
+      return [a, { x: a.x, y }, { x: b.x, y }, b];
+    }
+    const x = r1(m.x + bend.x);
+    return [a, { x, y: a.y }, { x, y: b.y }, b];
+  }
+  return straightRoute(a, b, seed, rs);
+}
+
+/** Chips near enough to a wire to matter. */
+export function nearChips(style: WireStyle, a: Pt, b: Pt, chips: Rect[]) {
+  const pad = Math.hypot(b.x - a.x, b.y - a.y) * 0.6 + (style === 'curved' ? 240 : 40);
+  return chips.filter((r) => r.x1 > Math.min(a.x, b.x) - pad && r.x0 < Math.max(a.x, b.x) + pad && r.y1 > Math.min(a.y, b.y) - pad && r.y0 < Math.max(a.y, b.y) + pad);
+}
+
+/** A wire's path. `chips` are bodies to go around rather than over; a `bend` the user made wins over them. */
+export function wirePath(style: WireStyle, a: Pt, b: Pt, seed: number, chips: Rect[] = [], bend?: WireBend): string {
+  if (bend && !bend.dir && style === 'curved') {
+    const m = midOf(a, b);
+    return `M${a.x} ${a.y} Q${r1(m.x + bend.x)} ${r1(m.y + bend.y)} ${b.x} ${b.y}`;
+  }
+  if (bend?.dir && style === 'straight') {
+    const pts = straightPoints(a, b, seed, [], bend);
+    return `M${pts[0].x} ${pts[0].y}` + pts.slice(1).map((p) => ` L${p.x} ${p.y}`).join('');
+  }
   // Only the chips near the wire matter.
   const pad = Math.hypot(b.x - a.x, b.y - a.y) * 0.6 + (style === 'curved' ? 240 : 40);
   const rs = chips.filter((r) => r.x1 > Math.min(a.x, b.x) - pad && r.x0 < Math.max(a.x, b.x) + pad && r.y1 > Math.min(a.y, b.y) - pad && r.y0 < Math.max(a.y, b.y) + pad);
