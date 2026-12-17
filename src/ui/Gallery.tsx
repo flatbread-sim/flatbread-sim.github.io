@@ -2,12 +2,12 @@ import { useModal } from './useModal';
 import { useMemo } from 'react';
 import { parseHole } from '../board/breadboard';
 import type { Circuit } from '../engine/circuit';
-import { BOARD_H, BOARD_W, JACKS, localHoleXY, partPos, type Pt } from './board/geometry';
+import { boardBounds, JACKS, localHoleXY, partPos, toBench, type Pt } from './board/geometry';
 import { WIRE_PAINT } from './board/wirePath';
 import { LEVELS, TEMPLATES, type Template } from './examples/templates';
 import { useStore } from './store';
 
-/** Where a hole is on the bench, for the thumbnails (boards are never turned in templates). */
+/** Where a hole is on the bench, for the thumbnails. */
 function at(c: Circuit, h: string): Pt | null {
   const p = parseHole(h);
   if (p.kind === 'free') {
@@ -19,15 +19,15 @@ function at(c: Circuit, h: string): Pt | null {
     return { x: pos.x + jack.x, y: pos.y + jack.y };
   }
   const b = c.boards.find((q) => q.id === p.board);
-  const l = localHoleXY(h);
-  return b && l ? { x: (b.x ?? 0) + l.x, y: (b.y ?? 0) + l.y } : null;
+  const l = b && localHoleXY(h, b);
+  return b && l ? toBench(b, l) : null;
 }
 
 /** A small drawing of a template: boards, chips, LEDs and wires, no detail. */
 function Thumb({ c }: { c: Circuit }) {
   const pts: Pt[] = [];
-  const boards = c.boards.map((b) => ({ x: b.x ?? 0, y: b.y ?? 0 }));
-  for (const b of boards) pts.push(b, { x: b.x + BOARD_W, y: b.y + BOARD_H });
+  const boards = c.boards.map(boardBounds);
+  for (const b of boards) pts.push(b, { x: b.x + b.w, y: b.y + b.h });
   for (const p of c.parts) if (p.props?.pos) pts.push(partPos(p), { x: partPos(p).x + 60, y: partPos(p).y + 50 });
   const x0 = Math.min(...pts.map((p) => p.x)) - 10;
   const y0 = Math.min(...pts.map((p) => p.y)) - 10;
@@ -44,7 +44,7 @@ function Thumb({ c }: { c: Circuit }) {
   return (
     <svg viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`} className="fb-thumb" aria-hidden>
       {boards.map((b, i) => (
-        <rect key={i} x={b.x} y={b.y} width={BOARD_W} height={BOARD_H} rx="14" fill="#F1EADB" stroke="#15181C" strokeWidth="5" />
+        <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} rx="14" fill="#F1EADB" stroke="#15181C" strokeWidth="5" />
       ))}
       {c.wires.map((w) => {
         const a = at(c, w.a);

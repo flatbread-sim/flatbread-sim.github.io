@@ -134,11 +134,11 @@ export function partPos(p: PartInstance): Pt {
 
 /** The drawing position of any hole: on a board, or a module's jack. */
 /** A board hole's position in its own board's coordinates. */
-export function localHoleXY(h: HoleId): Pt | null {
+export function localHoleXY(h: HoleId, on?: Board): Pt | null {
   const ph = parseHole(h);
-  if (ph.kind === 'terminal') return isStrip(boardOf(ph.board)) ? null : { x: colX(ph.col), y: ROW_Y[ph.row] };
+  if (ph.kind === 'terminal') return isStrip(on ?? boardOf(ph.board)) ? null : { x: colX(ph.col), y: ROW_Y[ph.row] };
   if (ph.kind === 'rail') {
-    const b = boardOf(ph.board);
+    const b = on ?? boardOf(ph.board);
     if (!isStrip(b)) {
       const y = RAIL_Y[ph.rail as BoardRail];
       return y === undefined ? null : { x: railX(ph.pos), y };

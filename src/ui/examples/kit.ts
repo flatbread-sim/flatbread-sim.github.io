@@ -188,6 +188,12 @@ export class Kit {
     return this.module(id, type, { x: -150, y: 190 + row * 62 }, { ...props, label });
   }
 
+  /** Move a board's next free column on to `col` (never back). */
+  jump(board: string, col: number) {
+    if (col < this.cursor.get(board)!) throw new Error(`${board} is already past column ${col}`);
+    this.cursor.set(board, col);
+  }
+
   skip(board: string, cols: number) {
     this.cursor.set(board, this.cursor.get(board)! + cols);
   }
