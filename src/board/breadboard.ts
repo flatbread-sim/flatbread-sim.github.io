@@ -9,6 +9,9 @@
  *
  *   - Rail strip rails `R0` to `R7`, positions 1–50: `rs1.R3.12` (note the
  *     dot before the position). Each is one long conductor of its own.
+ *     The strip's ground caps, a short row of holes across each end, are
+ *     `rs1.G.1` to `G.8` (one beside each rail at position 1's end) and
+ *     `G.9` to `G.16` (the far end); all sixteen are one conductor.
  *
  * Any other string is treated as a free node of its own: off-board parts such
  * as the charger's leads or a clock module's pin use ids like `clk1.out`.
@@ -23,8 +26,12 @@ export type BoardRail = (typeof RAILS)[number];
 /** The eight rails of a rail strip, a loose bar of long conductors (a bus, or extra power). */
 export const BUS_RAILS = ['R0', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7'] as const;
 export type BusRail = (typeof BUS_RAILS)[number];
-export type Rail = BoardRail | BusRail;
-export const isBusRail = (r: string): r is BusRail => /^R[0-7]$/.test(r);
+/** A rail strip's ground caps, across both ends. */
+export const CAP = 'G' as const;
+export const CAP_HOLES = 16;
+export type Rail = BoardRail | BusRail | typeof CAP;
+/** Rails whose hole ids put a dot before the position. */
+export const isBusRail = (r: string): r is BusRail | typeof CAP => /^(R[0-7]|G)$/.test(r);
 
 export type HoleId = string;
 
@@ -35,7 +42,7 @@ export type ParsedHole =
 
 const TERMINAL = /^(.+)\.([a-j])(\d{1,2})$/;
 const RAIL = /^(.+)\.([TB][+-])(\d{1,2})$/;
-const BUS = /^(.+)\.(R[0-7])\.(\d{1,2})$/;
+const BUS = /^(.+)\.(R[0-7]|G)\.(\d{1,2})$/;
 
 export function parseHole(id: HoleId): ParsedHole {
   const t = TERMINAL.exec(id);

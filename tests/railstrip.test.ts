@@ -16,10 +16,17 @@ describe('rail strip', () => {
     expect(stripKey('rs1.R3.1')).not.toBe(stripKey('rs1.R4.1'));
   });
 
-  it('has 8 × 50 holes, one pitch apart, and nothing else', () => {
+  it('has 8 × 50 rail holes plus a 16-hole ground cap, one pitch apart, and nothing else', () => {
     setLayout([{ id: 'rs1', kind: 'rails', x: 0, y: 0 }, { id: 'b1' }]);
     const hs = boardHoles('rs1');
-    expect(hs).toHaveLength(400);
+    expect(hs).toHaveLength(416);
+    expect(stripKey('rs1.G.1')).toBe(stripKey('rs1.G.16'));
+    expect(stripKey('rs1.G.1')).not.toBe(stripKey('rs1.R0.1'));
+    // each cap hole sits one pitch beside its rail's end hole
+    expect(localHoleXY('rs1.R3.1')!.x - localHoleXY('rs1.G.4')!.x).toBe(14);
+    expect(localHoleXY('rs1.R3.1')!.y).toBe(localHoleXY('rs1.G.4')!.y);
+    expect(localHoleXY('rs1.G.17')).toBeNull();
+    expect(nearestHole('rs1', holeXY('rs1.G.12')!)).toBe('rs1.G.12');
     expect(localHoleXY('rs1.R1.1')!.y - localHoleXY('rs1.R0.1')!.y).toBe(14);
     expect(localHoleXY('rs1.e10')).toBeNull();
     expect(localHoleXY('rs1.T+1')).toBeNull();
@@ -44,6 +51,9 @@ describe('rail strip', () => {
       // the joint between the strips, plus a jumper per bus pin
       expect(onRail.length).toBeGreaterThan(8);
     }
+    // an LED at the top of each bit, from its rail into the ground cap, and the cap is grounded
+    for (let bit = 0; bit < 8; bit++) expect(c.parts.find((p) => p.id === `led_bus${bit}`)?.pins).toEqual({ A: `bus1.R${bit}.1`, K: `bus1.G.${bit + 1}` });
+    expect(c.wires.some((w) => w.b === 'bus1.G.9' && w.color === 'black')).toBe(true);
     // no hole is used twice
     const ends = c.wires.flatMap((w) => [w.a, w.b]).filter((h) => h.startsWith('bus'));
     expect(new Set(ends).size).toBe(ends.length);

@@ -142,6 +142,18 @@ export const RailStripBase = memo(function RailStripBase({ showStrips = true }: 
         </g>
       )}
       <rect x="47" y="14" width="840" height={PITCH * 8} fill="url(#fbRailS)" />
+      {/* Ground caps across both ends: one hole beside each rail, all joined. */}
+      {[40, 880].map((x) => (
+        <g key={x}>
+          <line x1={x} y1="13" x2={x} y2={21 + PITCH * 7 + 8} stroke="#3D7BE0" strokeWidth="2.4" strokeLinecap="round" opacity="0.55" />
+          {BUS_ROWS.map((i) => (
+            <circle key={i} cx={x} cy={21 + PITCH * i} r="3" fill="#3A332C" />
+          ))}
+          <text x={x} y="10" fontSize="10" fontWeight="700" textAnchor="middle" fill="#3D7BE0" className="fb-mono">
+            −
+          </text>
+        </g>
+      ))}
       <g fontSize="11" fontWeight="600" textAnchor="middle" className="fb-mono" fill="#6B5F52">
         {[20, 928].map((x) =>
           BUS_ROWS.map((i) => (

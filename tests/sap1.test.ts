@@ -21,6 +21,19 @@ function boot(program: number[], gateLevel: boolean) {
 }
 
 describe('SAP-1 build', () => {
+  it('lights the bus LEDs at the top of the bus with whatever is on the bus', () => {
+    const { sim, cycles } = boot(SAP1_PROGRAMS.count.bytes, false);
+    let seen = 0;
+    for (let i = 0; i < 400; i++) {
+      cycles(1);
+      const bus = toNumber([0, 1, 2, 3, 4, 5, 6, 7].map((b) => sim.holeValue(`bus1.R${b}.1`)));
+      const leds = [0, 1, 2, 3, 4, 5, 6, 7].reduce((n, b) => n | (sim.partState(`led_bus${b}`)?.lit === true ? 1 << b : 0), 0);
+      expect(leds).toBe(bus);
+      if (bus) seen++;
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
   it('uses every hole at most once and never joins two different pins in one strip by accident', () => {
     const c = sap1Circuit();
     const seen = new Map<string, string>();
