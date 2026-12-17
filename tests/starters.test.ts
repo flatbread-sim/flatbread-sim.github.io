@@ -52,3 +52,14 @@ describe('gate lab starters', () => {
     }
   });
 });
+
+import { lsDraft, hasLsDesign } from '../src/lab/lsDesigns';
+describe('opening a 74LS chip as gates', () => {
+  it('gives an unsaved copy of the 74LS173 gates that runs in the lab', () => {
+    expect(hasLsDesign('74LS173')).toBe(true);
+    const d = lsDraft(registry.get('74LS173'), 'ls173')!;
+    expect(d.name).toBe('74LS173 (gates)');
+    expect(d.elements.length).toBeGreaterThan(10);
+    expect(() => new Simulator(labCircuit(d, {}, registry, new Map()), registry)).not.toThrow();
+  });
+});

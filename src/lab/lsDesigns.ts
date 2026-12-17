@@ -369,3 +369,18 @@ export function lsDesign(def: PartDef | undefined): LsDesign | undefined {
 }
 
 export const hasLsDesign = (type: string) => type in BUILDERS;
+
+/** A 74LS chip's gates as a fresh, unsaved lab draft: look inside, flip its inputs, change it. */
+export function lsDraft(def: PartDef | undefined, id: string): ChipDesign | undefined {
+  const src = lsDesign(def);
+  if (!def || !src) return undefined;
+  return {
+    id,
+    name: `${def.type} (gates)`,
+    elements: structuredClone(src.elements),
+    wires: structuredClone(src.wires),
+    order: [...(src.order ?? [])],
+    ...(src.power ? { power: { ...src.power } } : {}),
+    note: src.note ?? `The gates inside a ${def.type}, ${def.title.toLowerCase()}. This is a copy: changing it does not touch the real chip. Save it to use your version on the bench.`,
+  };
+}

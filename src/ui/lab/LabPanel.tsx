@@ -1,9 +1,9 @@
-import { isBuiltin, libOf } from '../../lab/lsDesigns';
+import { isBuiltin, libOf, lsDraft } from '../../lab/lsDesigns';
 import { useState } from 'react';
 import { chipLabel, customId, designProblems, isCustom, pinOrder, pinout, type ChipDesign, type LabEl } from '../../lab/model';
 import { fixedInputs, GATE_KINDS, type GateKind } from '../../parts/gates';
 import { Value } from '../Inspector';
-import { registry, useStore } from '../store';
+import { newId, registry, useStore } from '../store';
 import { deleteSelection } from './LabView';
 import { blankChip, labValue, useLab } from './labStore';
 
@@ -155,6 +155,7 @@ function BlockSel({ el }: { el: Extract<LabEl, { kind: 'block' }> }) {
   const chips = useStore((s) => s.circuit.chips) ?? [];
   if (!def) return <p className="fb-dim">Unknown chip {el.type}</p>;
   const inner = isCustom(el.type) ? libOf(chips).get(customId(el.type)) : undefined;
+  const gates = isCustom(el.type) ? undefined : lsDraft(def, newId('c'));
   return (
     <>
       <p>
@@ -164,6 +165,13 @@ function BlockSel({ el }: { el: Extract<LabEl, { kind: 'block' }> }) {
       {inner && (
         <div className="fb-actions">
           <button onClick={() => useLab.getState().open(inner, true)}>Open {inner.name}</button>
+        </div>
+      )}
+      {gates && (
+        <div className="fb-actions">
+          <button title="Open a copy of its gates as a new draft (undo comes back here)" onClick={() => useLab.getState().open(gates, false)}>
+            Open as gates
+          </button>
         </div>
       )}
     </>

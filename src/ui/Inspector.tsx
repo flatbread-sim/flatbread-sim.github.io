@@ -3,12 +3,12 @@ import type { Logic } from '../engine/logic';
 import type { Warning } from '../engine/simulator';
 import { dipHoles } from '../board/place';
 import { ChipInside } from './ChipInside';
-import { hasLsDesign } from '../lab/lsDesigns';
+import { hasLsDesign, lsDraft } from '../lab/lsDesigns';
 import { useLab } from './lab/labStore';
 import { removeBoard } from './board/BoardView';
 import { useFrame } from './frame';
 import { nameOf, PINNABLE, togglePin } from './ControlTray';
-import { benchWarnings, registry, sim, useStore, WIRE_COLORS } from './store';
+import { benchWarnings, newId, registry, sim, useStore, WIRE_COLORS } from './store';
 
 const VALUE_LABEL: Record<Logic, string> = { '1': 'HIGH', '0': 'LOW', Z: 'FLOAT', X: 'X' };
 
@@ -246,6 +246,19 @@ export function Inspector() {
             </div>
           ) : (
             <div className="fb-actions">
+              {hasLsDesign(part.type) && (
+                <button
+                  title="Look at this chip's gates in the gate lab. The chip on the board stays as it is"
+                  onClick={() => {
+                    const d = lsDraft(registry.get(part.type), newId('c'));
+                    if (!d) return;
+                    useLab.getState().open(d, false);
+                    st.setMode('lab');
+                  }}
+                >
+                  Open in gate lab
+                </button>
+              )}
               {hasLsDesign(part.type) && (
                 <button
                   title="Swap this chip for an editable copy built from its gates, then open it in the gate lab"
