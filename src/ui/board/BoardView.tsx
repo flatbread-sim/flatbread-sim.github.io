@@ -294,6 +294,16 @@ export function BoardView() {
     }
   };
 
+  /** The browser took the pointer away (a scroll, a second finger, a system gesture): drop the drag, change nothing. */
+  const onCancel = (e: RPointerEvent<SVGSVGElement>) => {
+    touches.current.delete(e.pointerId);
+    if (touches.current.size < 2) pinch.current = null;
+    drag.current = null;
+    setMoveCand(null);
+    setDragEnd(null);
+    setBoardDrag(null);
+  };
+
   const onUp = (e: RPointerEvent<SVGSVGElement>) => {
     touches.current.delete(e.pointerId);
     if (touches.current.size < 2) pinch.current = null;
@@ -367,9 +377,7 @@ export function BoardView() {
         st.select(null);
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && st.selected) {
-        const id = st.selected.id;
-        st.edit((c) => ({ ...c, parts: c.parts.filter((p) => p.id !== id || p.type === 'charger'), wires: c.wires.filter((w) => w.id !== id) }));
-        st.select(null);
+        st.remove(st.selected);
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -433,7 +441,7 @@ export function BoardView() {
     const first = Object.values(part.pins)[0];
     const onBoard = def.package.kind === 'dip' && first ? boardOf(first.slice(0, first.indexOf('.'))) : null;
     return (
-      <g key={opts.ghost ? `ghost-${part.id}` : part.id} transform={onBoard ? boardTransform(onBoard) : undefined} opacity={opts.ghost ? 0.55 : 1} className={opts.bad ? 'fb-bad' : undefined} pointerEvents={opts.ghost ? 'none' : undefined}>
+      <g key={opts.ghost ? `ghost-${part.id}` : part.id} transform={onBoard ? boardTransform(onBoard) : undefined} opacity={opts.ghost ? 0.55 : 1} className={opts.bad ? 'fb-bad' : undefined} data-part={opts.ghost ? undefined : part.id} pointerEvents={opts.ghost ? 'none' : undefined}>
         <View
           part={part}
           def={def}
@@ -464,7 +472,7 @@ export function BoardView() {
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
-      onPointerCancel={onUp}
+      onPointerCancel={onCancel}
       onPointerLeave={() => {
         setPointer(null);
         useStore.getState().setHoverHole(null);
@@ -641,7 +649,7 @@ function BoardHandle({ board, many, selected, onGrab }: { board: Board; many: bo
         <title>Duplicate this {isStrip(board) ? 'strip' : 'board'} with everything on it</title>
       </g>
       {many && (
-        <g className="fb-act" onPointerDown={stop} onClick={() => st.edit((c) => removeBoard(c, board.id))}>
+        <g className="fb-act" onPointerDown={stop} onClick={() => st.remove({ kind: 'board', id: board.id })}>
           <rect x={w + 60} width="24" height="24" rx="6" fill="#2A2E35" stroke={INK} strokeWidth="1.4" />
           <text x={w + 72} y="17" textAnchor="middle" fontSize="13" fill="#FF8A7D">×</text>
           <title>Remove this {isStrip(board) ? 'strip' : 'board'} and everything on it</title>
@@ -699,18 +707,7 @@ function carryWires(c: Circuit, before: PartInstance, after: PartInstance): Circ
   return { ...c, wires };
 }
 
-/** Take a board off the bench with the parts and wires plugged into it. */
-export function removeBoard(c: { boards: Board[]; parts: PartInstance[]; wires: { a: string; b: string }[] }, id: string) {
-  const on = (h: string) => h.startsWith(`${id}.`);
-  if (c.parts.some((p) => p.type === 'charger' && Object.values(p.pins).some(on))) return c as never; // the charger's board stays
-  const gone = new Set(c.parts.filter((p) => p.type !== 'charger' && Object.values(p.pins).some(on)).map((p) => p.id));
-  return {
-    ...c,
-    boards: c.boards.filter((b) => b.id !== id),
-    parts: c.parts.filter((p) => !gone.has(p.id)),
-    wires: c.wires.filter((w) => !on(w.a) && !on(w.b)),
-  } as never;
-}
+export { removeBoard } from '../remove';
 
 export { boardBounds };
 

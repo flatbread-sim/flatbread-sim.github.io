@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from 'react';
+import { useModal } from './useModal';
+import { useMemo } from 'react';
 import { parseHole } from '../board/breadboard';
 import type { Circuit } from '../engine/circuit';
 import { BOARD_H, BOARD_W, JACKS, localHoleXY, partPos, type Pt } from './board/geometry';
@@ -81,16 +82,11 @@ function Card({ t, onPick }: { t: Template; onPick: () => void }) {
 export function Gallery() {
   const open = useStore((s) => s.gallery);
   const st = useStore.getState();
-  useEffect(() => {
-    if (!open) return;
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && st.setGallery(false);
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
-  }, [open, st]);
+  const box = useModal<HTMLDivElement>(open, () => st.setGallery(false));
   if (!open) return null;
   return (
     <div className="fb-gallery-wrap" onPointerDown={(e) => e.target === e.currentTarget && st.setGallery(false)}>
-      <div className="fb-gallery" role="dialog" aria-label="Templates">
+      <div className="fb-gallery" role="dialog" aria-modal="true" aria-label="Templates" ref={box} tabIndex={-1}>
         <header>
           <h2>Templates</h2>
           <span>Loading one replaces the bench. Undo brings yours back.</span>

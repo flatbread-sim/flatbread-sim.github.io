@@ -137,7 +137,7 @@ export function LabDrawing({ design, valueOf, sel, wireFrom, onElDown, onPortDow
       {design.elements.map((el) => {
         const on = sel?.kind === 'el' && sel.id === el.id;
         return (
-          <g key={el.id} className={interactive ? 'fb-lab-el' : undefined} onPointerDown={onElDown && ((e) => onElDown(e, el))}>
+          <g key={el.id} data-el={el.id} className={interactive ? 'fb-lab-el' : undefined} onPointerDown={onElDown && ((e) => onElDown(e, el))}>
             {el.kind === 'gate' && <GateSymbol el={el} out={valueOf(`${el.id}:Y`)} />}
             {(el.kind === 'in' || el.kind === 'out') && <PinSymbol el={el} v={valueOf(`${el.id}:P`)} />}
             {el.kind === 'block' && <BlockSymbol el={el} />}

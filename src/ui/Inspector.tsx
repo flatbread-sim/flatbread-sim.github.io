@@ -6,7 +6,6 @@ import { ChipInside } from './ChipInside';
 import { hasLsDesign, lsDraft } from '../lab/lsDesigns';
 import { SapProgramPanel } from './SapProgram';
 import { useLab } from './lab/labStore';
-import { removeBoard } from './board/BoardView';
 import { useFrame } from './frame';
 import { nameOf, PINNABLE, togglePin } from './ControlTray';
 import { benchWarnings, newId, registry, sim, useStore, WIRE_COLORS } from './store';
@@ -41,8 +40,7 @@ export function Inspector() {
   const st = useStore.getState();
 
   const del = (id: string) => {
-    st.edit((c) => ({ ...c, parts: c.parts.filter((p) => p.id !== id), wires: c.wires.filter((w) => w.id !== id && !w.a.startsWith(`${id}.`) && !w.b.startsWith(`${id}.`)) }));
-    st.select(null);
+    st.remove({ kind: circuit.wires.some((w) => w.id === id) ? 'wire' : 'part', id });
   };
 
   let body: React.JSX.Element;
@@ -116,7 +114,7 @@ export function Inspector() {
               <button
                 className="danger"
                 onClick={() => {
-                  st.edit((c) => removeBoard(c, b.id));
+                  st.remove({ kind: 'board', id: b.id });
                   st.select(null);
                 }}
               >

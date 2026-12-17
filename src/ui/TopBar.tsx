@@ -185,7 +185,11 @@ function usePopover() {
     const away = (e: Event) => {
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      wrap.current?.querySelector<HTMLElement>('button')?.focus(); // back to the button that opened it
+    };
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('focusin', away);
     document.addEventListener('keydown', esc);

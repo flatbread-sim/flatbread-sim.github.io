@@ -207,6 +207,20 @@ export function LabView() {
     }
   };
 
+  /** The browser took the pointer away: put a dragged element back and leave everything else as it was. */
+  const onCancel = (e: RPointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    const g = gesture.current;
+    gesture.current = null;
+    if (!g) return;
+    const st = useLab.getState();
+    if (g.kind === 'drag' && g.moved) {
+      st.undo(); // back to the checkpoint taken when the drag began
+      useLab.setState({ future: [] });
+    }
+    if (g.kind === 'wire') st.setWireFrom(null);
+  };
+
   const onWheel = (e: React.WheelEvent) => {
     const r = svg.current!.getBoundingClientRect();
     const cx = e.clientX - r.left;
@@ -245,7 +259,7 @@ export function LabView() {
         onPointerDown={onBgDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
-        onPointerCancel={onUp}
+        onPointerCancel={onCancel}
         onWheel={onWheel}
         role="application"
         aria-label="Gate lab canvas"

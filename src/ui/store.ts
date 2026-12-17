@@ -11,6 +11,7 @@ import { libOf, lsDesign } from '../lab/lsDesigns';
 import type { Warning } from '../engine/simulator';
 import { traces } from './frame';
 import { starterCircuit } from './starter';
+import { holeStillThere, removeBoard, removePart, removeWire } from './remove';
 
 export const registry = createRegistry();
 
@@ -163,6 +164,8 @@ interface Store extends Prefs {
   setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void;
   addProbe(hole: HoleId, label: string): void;
   removeProbe(hole: HoleId): void;
+  /** Take a part, wire or board off the bench (undoable), with whatever depended on it. */
+  remove(sel: NonNullable<Store['selected']>): void;
   reset(): void;
   /** Bumped when a whole new bench is loaded, so the view fits it. */
   fitN: number;
@@ -304,6 +307,15 @@ export const useStore = create<Store>((set, get) => ({
     set({ probes: [...get().probes, { hole, label }].slice(-8) });
   },
   removeProbe: (hole) => set({ probes: get().probes.filter((p) => p.hole !== hole) }),
+  remove(sel) {
+    const before = get().circuit;
+    get().edit((c) => (sel.kind === 'part' ? removePart(c, sel.id) : sel.kind === 'wire' ? removeWire(c, sel.id) : removeBoard(c, sel.id)));
+    const c = get().circuit;
+    if (c === before) return;
+    const sel2 = get().selected;
+    if (sel2 && !(sel2.kind === 'part' ? c.parts : sel2.kind === 'wire' ? c.wires : c.boards).some((x) => x.id === sel2.id)) get().select(null);
+    set({ probes: get().probes.filter((p) => holeStillThere(c, p.hole)) });
+  },
   reset() {
     get().edit((c) => ({ ...starterCircuit(), chips: c.chips }));
   },
