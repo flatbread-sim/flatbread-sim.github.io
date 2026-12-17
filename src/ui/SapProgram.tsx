@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { SAP1_OPS, SAP1_PROGRAMS, sap1Program, withSap1Program } from './examples/sap1';
+import { useEffect, useRef, useState } from 'react';
+import { notify } from './ControlTray';
+import { SAP1_OPS, SAP1_PROGRAMS, sap1FromText, sap1Program, sap1ToText, withSap1Program } from './examples/sap1';
 import { useStore } from './store';
 
 const OPCODES = Object.entries(SAP1_OPS).map(([k, v]) => ({ code: Number(k), ...v }));
@@ -21,6 +22,28 @@ export function SapProgram({ loaded }: { loaded: number[] }) {
     st.powerCycle();
     const clock = st.circuit.parts.find((p) => p.type === 'clock');
     if (clock && clock.props?.running === false) st.setProps(clock.id, { running: true });
+  };
+  const file = useRef<HTMLInputElement>(null);
+  const save = () => {
+    const title = SAP1_PROGRAMS[known]?.title ?? 'My program';
+    const url = URL.createObjectURL(new Blob([sap1ToText(bytes, title)], { type: 'text/plain' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sap1-${known || 'my-program'}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const open = async (f: File | undefined) => {
+    if (!f) return;
+    try {
+      const b = sap1FromText(await f.text());
+      setBytes(b);
+      run(b);
+      notify(`Loaded ${f.name}`);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'That file is not a SAP-1 program.');
+    }
+    if (file.current) file.current.value = '';
   };
   const setByte = (i: number, v: number) => setBytes(bytes.map((x, j) => (j === i ? Math.max(0, Math.min(255, v | 0)) : x)));
 
@@ -49,6 +72,15 @@ export function SapProgram({ loaded }: { loaded: number[] }) {
         <button className={dirty ? 'fb-btn-accent' : ''} onClick={() => run(bytes)} title="Write these bytes into RAM and restart the computer from address 0">
           {dirty ? 'Load and run' : 'Restart'}
         </button>
+      </div>
+      <div className="fb-sap-files">
+        <button onClick={save} title="Download these 16 bytes as a text file you can edit anywhere">
+          Save to file…
+        </button>
+        <button onClick={() => file.current?.click()} title="Open a .sap1.txt program and run it">
+          Open file…
+        </button>
+        <input ref={file} type="file" accept=".txt,.sap1,text/plain" hidden onChange={(e) => open(e.target.files?.[0])} />
       </div>
       <table className="fb-sap-ram">
         <thead>

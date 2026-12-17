@@ -462,3 +462,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fb-sap-ram select { width: 58px; }
 .fb-sap-ram input[type='number'] { width: 46px; margin-left: 4px; }
 .fb-sap-ram td:last-child input { margin: 0 4px 0 0; }
+.fb-sap-files { display: flex; gap: 6px; margin-bottom: 8px; }
+.fb-sap-files button { flex: 1; }
+.fb-sap-pick button:not(.fb-btn-accent), .fb-sap-files button { height: 32px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--line2); background: var(--panel2); font-size: 12.5px; }
+.fb-sap-pick .fb-btn-accent { height: 32px; padding: 0 12px; border-radius: 7px; font-size: 12.5px; }

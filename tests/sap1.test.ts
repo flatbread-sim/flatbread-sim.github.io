@@ -117,3 +117,13 @@ describe('SAP-1 probe holes in the app', () => {
     expect(pin('u1', '1A')).toBe('clk.e2');
   });
 });
+
+describe('SAP-1 program files', () => {
+  it('round-trip every ready-made program and read hand-written ones', async () => {
+    const { sap1ToText, sap1FromText } = await import('../src/ui/examples/sap1');
+    for (const p of Object.values(SAP1_PROGRAMS)) expect(sap1FromText(sap1ToText(p.bytes, p.title))).toEqual(p.bytes);
+    expect(sap1FromText('ldi 5\nout\nhlt ; done\nE: 0x2A\nF: $ff')).toEqual([0x55, 0xe0, 0xf0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 42, 255]);
+    expect(() => sap1FromText('LDA')).toThrow(/Line 1/);
+    expect(() => sap1FromText('0: 300')).toThrow(/0 to 255/);
+  });
+});

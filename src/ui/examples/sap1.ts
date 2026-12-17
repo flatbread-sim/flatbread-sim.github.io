@@ -466,3 +466,49 @@ export function sap1Circuit(program: number[] = SAP1_PROGRAMS.count.bytes): Circ
 
   return k.done(SAP1_INFO);
 }
+
+/**
+ * A SAP-1 program as a plain text file you can read and edit anywhere:
+ * one byte per line, `addr: MNEMONIC operand` or `addr: number`, `;` starts a comment.
+ */
+export function sap1ToText(bytes: number[], title = 'My program'): string {
+  const lines = [`; Flatbread SAP-1 program: ${title}`, '; One byte per line: address, then an instruction or a number. ; starts a comment.', ''];
+  bytes.forEach((b, i) => {
+    const op = SAP1_OPS[b >> 4];
+    const code = op && (op.arg || (b & 15) === 0) ? `${op.name}${op.arg ? ` ${b & 15}` : ''}` : String(b);
+    lines.push(`${i.toString(16).toUpperCase()}: ${code.padEnd(8)}; ${b.toString(16).toUpperCase().padStart(2, '0')} = ${b}`);
+  });
+  return lines.join('\n') + '\n';
+}
+
+/** Read a program file back: 16 bytes, or an error that says which line is wrong. */
+export function sap1FromText(text: string): number[] {
+  const bytes = new Array<number>(16).fill(0);
+  const byName = new Map(Object.entries(SAP1_OPS).map(([k, v]) => [v.name, { code: Number(k), arg: v.arg }]));
+  const num = (s: string) => (/^0x[0-9a-f]+$/i.test(s) ? parseInt(s, 16) : /^\$[0-9a-f]+$/i.test(s) ? parseInt(s.slice(1), 16) : /^\d+$/.test(s) ? Number(s) : NaN);
+  let at = 0;
+  text.split(/\r?\n/).forEach((raw, n) => {
+    let line = raw.replace(/;.*/, '').trim();
+    if (!line) return;
+    const m = /^([0-9a-f]{1,2})\s*:\s*(.*)$/i.exec(line);
+    if (m) {
+      at = parseInt(m[1], 16);
+      line = m[2].trim();
+    }
+    if (at > 15) throw new Error(`Line ${n + 1}: the SAP-1 only has addresses 0 to F.`);
+    const [word, arg, extra] = line.split(/\s+/);
+    const op = byName.get(word.toUpperCase());
+    let b: number;
+    if (op) {
+      const v = arg === undefined ? 0 : num(arg);
+      if (extra !== undefined || (op.arg && arg === undefined) || (!op.arg && arg !== undefined) || !(v >= 0 && v <= 15))
+        throw new Error(`Line ${n + 1}: ${word.toUpperCase()} ${op.arg ? 'takes one number from 0 to 15' : 'takes no number'}.`);
+      b = (op.code << 4) | v;
+    } else {
+      b = num(word);
+      if (arg !== undefined || !(b >= 0 && b <= 255)) throw new Error(`Line ${n + 1}: expected an instruction or a number from 0 to 255, not "${line}".`);
+    }
+    bytes[at++] = b;
+  });
+  return bytes;
+}
