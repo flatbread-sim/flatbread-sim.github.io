@@ -1218,20 +1218,6 @@ export function tourStepMet(c: Circuit, step: Step, pin: (part: string, pin: str
   return false;
 }
 
-/** A free hole in the same strip as `h`, or `h` itself if nothing better. */
-function freeIn(h: HoleId, occ: Set<string>): HoleId | null {
-  if (!occ.has(h)) return h;
-  const p = parseHole(h);
-  if (p.kind === 'free') return h; // a module jack takes any number of plugs
-  if (p.kind === 'rail') {
-    for (let d = 1; d < 50; d++) for (const q of [p.pos - d, p.pos + d]) if (q >= 1 && q <= 50 && !occ.has(railHole(p.board, p.rail, q))) return railHole(p.board, p.rail, q);
-    return null;
-  }
-  const rows = 'abcde'.includes(p.row) ? 'abcde' : 'fghij';
-  for (const r of rows) if (!occ.has(hole(p.board, r, p.col))) return hole(p.board, r, p.col);
-  return null;
-}
-
 /** "Show me": the bench with this step done for you. Unchanged if the holes are taken. */
 export function applyStep(c: Circuit, step: Step): Circuit {
   if (step.target.kind === 'props') {
@@ -1239,41 +1225,33 @@ export function applyStep(c: Circuit, step: Step): Circuit {
     return { ...c, parts: c.parts.map((p) => (p.id === t.part ? { ...p, props: { ...(p.props ?? {}), ...t.props } } : p)) };
   }
   if (step.target.kind === 'press' || step.target.kind === 'watch') return c;
-  const occ = new Set<string>();
-  for (const p of c.parts) for (const x of Object.values(p.pins)) occ.add(x);
-  for (const w of c.wires) occ.add(w.a), occ.add(w.b);
   const t = step.target;
   if (t.kind === 'wire') {
-    const a = freeIn(t.a, occ);
-    if (!a) return c;
-    occ.add(a);
-    const b = freeIn(t.b, occ);
-    if (!b) return c;
-    const used = new Set(c.wires.map((w) => w.id));
+    const out = clearHoles(c, [t.a, t.b]);
+    const used = new Set(out.wires.map((w) => w.id));
     let n = 1;
     while (used.has(`w${n}`)) n++;
-    return { ...c, wires: [...c.wires, { id: `w${n}`, a, b, color: t.color }] };
+    return { ...out, wires: [...out.wires, { id: `w${n}`, a: t.a, b: t.b, color: t.color }] };
   }
-  if (t.kind !== 'part') return c;
+  // A backwards LED in the right strips is turned round rather than doubled.
+  const back = c.parts.find((p) => partMatches(p, t) === 'backwards');
+  if (back) return { ...c, parts: c.parts.map((p) => (p === back ? { ...p, pins: { A: p.pins.K, K: p.pins.A } } : p)) };
   const def = defs.get(t.type)!;
-  let pins: Record<string, HoleId>;
-  if (def.package.kind === 'dip') {
-    if (Object.values(t.pins).some((x) => occ.has(x))) return c;
-    pins = t.pins;
-  } else {
-    // A backwards LED in the right strips is turned round rather than doubled.
-    const back = c.parts.find((p) => partMatches(p, t) === 'backwards');
-    if (back) return { ...c, parts: c.parts.map((p) => (p === back ? { ...p, pins: { A: p.pins.K, K: p.pins.A } } : p)) };
-    pins = {};
-    for (const [pin, x] of Object.entries(t.pins)) {
-      const at = freeIn(x, occ);
-      if (!at) return c;
-      occ.add(at);
-      pins[pin] = at;
-    }
-  }
+  const out = clearHoles(c, Object.values(t.pins));
   const prefix = def.package.kind === 'dip' ? (t.type.startsWith('dip') ? 'sw' : 'u') : t.type === 'led' ? 'd' : 'r';
-  return { ...c, parts: [...c.parts, { id: nextId(prefix, c), type: t.type, pins, ...(t.props ? { props: { ...t.props } } : {}) }] };
+  return { ...out, parts: [...out.parts, { id: nextId(prefix, out), type: t.type, pins: { ...t.pins }, ...(t.props ? { props: { ...t.props } } : {}) }] };
+}
+
+/**
+ * Make room for "Show me": anything plugged into these holes comes out,
+ * a part whole, a wire whole. The charger stays, and a module's jack takes any number of wires.
+ */
+function clearHoles(c: Circuit, holes: HoleId[]): Circuit {
+  const want = new Set(holes.filter((x) => parseHole(x).kind !== 'free'));
+  const parts = c.parts.filter((p) => p.type === 'charger' || !Object.values(p.pins).some((x) => want.has(x)));
+  const gone = new Set(c.parts.filter((p) => !parts.includes(p)).map((p) => p.id));
+  const wires = c.wires.filter((w) => !want.has(w.a) && !want.has(w.b) && ![w.a, w.b].some((x) => gone.has(x.slice(0, x.lastIndexOf('.')))));
+  return parts.length === c.parts.length && wires.length === c.wires.length ? c : { ...c, parts, wires };
 }
 
 export interface CaseResult {

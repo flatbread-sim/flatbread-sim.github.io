@@ -78,6 +78,22 @@ describe('guided lessons', () => {
       });
     });
 
+  it('Show me clears anything in the way, then places the part', () => {
+    const l = LESSONS.find((x) => x.id === 'inverter')!;
+    let c = l.start();
+    // A stray chip over the 74LS04's holes, and a stray wire in one of them.
+    c = { ...c, parts: [...c.parts, { id: 'u9', type: '74LS00', pins: Object.fromEntries(Object.entries((l.steps[0].target as unknown as { pins: Record<string, string> }).pins).map(([k, v], i) => [String(i), v])) }] };
+    c = { ...c, wires: [...c.wires, { id: 'stray', a: 'b1.a12', b: 'b1.a30', color: 'red' }] };
+    c = applyStep(c, l.steps[0]);
+    expect(c.parts.some((p) => p.id === 'u9')).toBe(false);
+    expect(stepState(c, l.steps[0])).toBe('done');
+    const wireStep = l.steps.find((s) => s.target.kind === 'wire' && (s.target.a === 'b1.a10' || s.target.b === 'b1.a10'))!;
+    c = { ...c, wires: [...c.wires, { id: 'stray2', a: 'b1.a10', b: 'b1.a40', color: 'red' }] };
+    c = applyStep(c, wireStep);
+    expect(c.wires.some((w) => w.id === 'stray2')).toBe(false);
+    expect(stepState(c, wireStep)).toBe('done');
+  });
+
   it('a backwards LED is spotted and Show me turns it round', () => {
     const l = LESSONS[0];
     const t = l.steps[0].target as unknown as { pins: { A: string; K: string } };
