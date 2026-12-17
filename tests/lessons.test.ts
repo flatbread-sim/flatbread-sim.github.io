@@ -82,7 +82,7 @@ describe('guided lessons', () => {
     const l = LESSONS.find((x) => x.id === 'inverter')!;
     let c = l.start();
     // A stray chip over the 74LS04's holes, and a stray wire in one of them.
-    c = { ...c, parts: [...c.parts, { id: 'u9', type: '74LS00', pins: Object.fromEntries(Object.entries((l.steps[0].target as unknown as { pins: Record<string, string> }).pins).map(([k, v], i) => [String(i), v])) }] };
+    c = { ...c, parts: [...c.parts, { id: 'u9', type: '74LS00', pins: Object.fromEntries(Object.entries((l.steps[0].target as unknown as { pins: Record<string, string> }).pins).map(([, v], i) => [String(i), v])) }] };
     c = { ...c, wires: [...c.wires, { id: 'stray', a: 'b1.a12', b: 'b1.a30', color: 'red' }] };
     c = applyStep(c, l.steps[0]);
     expect(c.parts.some((p) => p.id === 'u9')).toBe(false);

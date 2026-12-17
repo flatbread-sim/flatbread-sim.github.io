@@ -76,12 +76,12 @@ const res = (a: HoleId, b: HoleId): Target => ({ kind: 'part', type: 'resistor',
 const wire = (a: HoleId, b: HoleId, color = 'yellow'): Target => ({ kind: 'wire', a, b, color });
 
 /** A bare board with the charger plugged in, and the named input tiles beside it. */
-function bench(inputs: Array<[id: string, type: 'toggle' | 'button', label: string]> = []) {
+function bench(inputs: Array<[id: string, type: 'toggle' | 'button', label: string, props?: Record<string, unknown>]> = []) {
   return () => {
     const k = new Kit();
     k.board(B, 'Main board', 0, 0);
     k.charger(B);
-    inputs.forEach(([id, type, label], i) => k.input(id, type, label, i));
+    inputs.forEach(([id, type, label, props], i) => k.input(id, type, label, i, props));
     return k.done();
   };
 }
@@ -648,8 +648,8 @@ function mux(): Lesson {
 
 function srLatch(): Lesson {
   const start = bench([
-    ['s', 'toggle', 'SET (low)'],
-    ['r', 'toggle', 'RESET (low)'],
+    ['s', 'toggle', 'SET (low)', { on: true }],
+    ['r', 'toggle', 'RESET (low)', { on: true }],
   ]);
   const P = planner(start());
   const steps: Step[] = [...P.chip('u', '74LS00', 10, 'Two NAND gates, wired into each other, make one bit of memory.')];
@@ -670,7 +670,7 @@ function srLatch(): Lesson {
     blurb: 'Two NAND gates that remember',
     intro: [
       'Everything so far forgets: the outputs follow the inputs. Feed two gates back into each other and they **remember**.',
-      'This latch has two inputs, both **active low**: pull SET low and Q becomes 1; pull RESET low and Q becomes 0. With both high, Q stays as it was. Keep both toggles on (high) except when you use one.',
+      'This latch has two inputs, both **active low**: pull SET low and Q becomes 1; pull RESET low and Q becomes 0. With both high, Q stays as it was. Both toggles start on (high): flip one off and back on to use it.',
     ],
     start,
     steps,
@@ -722,10 +722,12 @@ function flipFlop(): Lesson {
     cases: [
       { inputs: { d: true, k: false }, lit: [false] },
       { inputs: { d: true, k: true }, lit: [true] },
-      { inputs: { d: true, k: false }, lit: [true] },
+      // D changes while the clock is held high: an edge-triggered flip-flop ignores it, a latch would not.
+      { inputs: { d: false, k: true }, lit: [true] },
       { inputs: { d: false, k: false }, lit: [true] },
       { inputs: { d: false, k: true }, lit: [false] },
-      { inputs: { d: false, k: false }, lit: [false] },
+      { inputs: { d: true, k: true }, lit: [false] },
+      { inputs: { d: true, k: false }, lit: [false] },
     ],
     nowTry: 'Remove the D wire and instead wire **1QN** (pin 6, not Q) back to **1D**. Now each press flips Q: it counts presses in ones and zeros, dividing the clock by two.',
   };
