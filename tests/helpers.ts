@@ -64,3 +64,28 @@ export function sameStrip(h: HoleId): HoleId {
 
 /** Let everything settle (1 µs is far longer than any chain of 74LS delays in these tests). */
 export const settle = (sim: Simulator) => sim.advance(1000);
+
+/**
+ * Drive a simulation on an exact timeline instead of settling after each change:
+ * stimuli run at their own nanosecond, and every change on the watched pins is
+ * recorded with the time it happened. Races and glitches show up here that a
+ * long settle would hide.
+ */
+export function timeline(sim: Simulator, watch: Record<string, () => string>, stimuli: Array<[number, () => void]>, until: number) {
+  const start = sim.now;
+  const log: Record<string, Array<[number, string]>> = Object.fromEntries(Object.keys(watch).map((k) => [k, [[0, watch[k]()]]]));
+  const due = [...stimuli].sort((a, b) => a[0] - b[0]);
+  for (let t = 0; t <= until; t++) {
+    sim.runUntil(start + t); // everything up to this nanosecond first
+    if (due.length && due[0][0] === t) {
+      while (due.length && due[0][0] === t) due.shift()![1]();
+      sim.runUntil(start + t); // then what the stimuli set off at the same instant
+    }
+    for (const [k, read] of Object.entries(watch)) {
+      const v = read();
+      const l = log[k];
+      if (l[l.length - 1][1] !== v) l.push([t, v]);
+    }
+  }
+  return log;
+}
