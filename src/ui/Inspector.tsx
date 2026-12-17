@@ -101,7 +101,7 @@ export function Inspector() {
           />
           <p className="fb-dim">
             {b.kind === 'rails'
-              ? 'Eight long rails, 0 to 7, each its own connection, for a data bus between boards or extra power. The blue − holes across both ends are one ground cap: wire it to ground and an LED from any rail into the cap shows that bit.'
+              ? 'Eight long rails, 0 to 7, each its own connection, for a data bus between boards or extra power. Beyond each end of every rail is a two-hole tab of its own: put an LED from the rail into the tab and a resistor from the tab to ground, and the LED shows that bit.'
               : strip
                 ? 'Two long rails. Use it for extra power, or turn it on its side as a hard bus.'
                 : 'An 830-point breadboard.'}{' '}

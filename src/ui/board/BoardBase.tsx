@@ -34,7 +34,7 @@ export const BoardBase = memo(function BoardBase({ showStrips = true }: { showSt
       <rect x="33" y="77" width="882" height="70" fill="url(#fbHoles)" />
       <rect x="33" y="175" width="882" height="70" fill="url(#fbHoles)" />
       <g fontSize="8.5" fontWeight="600" fill="#8C8070" textAnchor="middle" className="fb-mono">
-        {[20, 928].map((x) => (
+        {[11, 930].map((x) => (
           <g key={x}>
             <text x={x} y="30" fill="#E5483B" fontSize="12">+</text>
             <text x={x} y="44" fill="#3D7BE0" fontSize="12">−</text>
@@ -142,18 +142,16 @@ export const RailStripBase = memo(function RailStripBase({ showStrips = true }: 
         </g>
       )}
       <rect x="47" y="14" width="840" height={PITCH * 8} fill="url(#fbRailS)" />
-      {/* Ground caps across both ends: one hole beside each rail, all joined. */}
-      {[40, 880].map((x) => (
-        <g key={x}>
-          <line x1={x} y1="13" x2={x} y2={21 + PITCH * 7 + 8} stroke="#3D7BE0" strokeWidth="2.4" strokeLinecap="round" opacity="0.55" />
-          {BUS_ROWS.map((i) => (
-            <circle key={i} cx={x} cy={21 + PITCH * i} r="3" fill="#3A332C" />
-          ))}
-          <text x={x} y="10" fontSize="10" fontWeight="700" textAnchor="middle" fill="#3D7BE0" className="fb-mono">
-            −
-          </text>
-        </g>
-      ))}
+      {/* End tabs: two holes beyond each end of every rail, each pair its own little strip, for an LED or a resistor. */}
+      {[26, 880].map((x) =>
+        BUS_ROWS.map((i) => (
+          <g key={`${x}.${i}`}>
+            <line x1={x} y1={21 + PITCH * i} x2={x + 14} y2={21 + PITCH * i} stroke="#DCCDB0" strokeWidth="2" />
+            <circle cx={x} cy={21 + PITCH * i} r="3" fill="#3A332C" />
+            <circle cx={x + 14} cy={21 + PITCH * i} r="3" fill="#3A332C" />
+          </g>
+        )),
+      )}
       <g fontSize="11" fontWeight="600" textAnchor="middle" className="fb-mono" fill="#6B5F52">
         {[20, 928].map((x) =>
           BUS_ROWS.map((i) => (

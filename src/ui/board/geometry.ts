@@ -1,4 +1,4 @@
-import { BUS_RAILS, CAP, CAP_HOLES, COLUMNS, LOWER_ROWS, parseHole, RAIL_POSITIONS, RAILS, railHole, UPPER_ROWS, type BoardRail, type HoleId, type Rail } from '../../board/breadboard';
+import { BUS_RAILS, COLUMNS, isTab, TABS, LOWER_ROWS, parseHole, RAIL_POSITIONS, RAILS, railHole, UPPER_ROWS, type BoardRail, type HoleId, type Rail } from '../../board/breadboard';
 import type { Board, Circuit, PartInstance } from '../../engine/circuit';
 
 /**
@@ -35,12 +35,11 @@ export const isRailStrip = (b: Board) => b.kind === 'rails';
 export const boardSize = (b: Board): Pt => ({ x: BOARD_W, y: isRailStrip(b) ? RAILSTRIP_H : isStrip(b) ? STRIP_H : BOARD_H });
 /** The y of each rail on a loose strip, by kind. */
 const stripRailY = (b: Board) => (isRailStrip(b) ? BUS_RAIL_Y : STRIP_RAIL_Y);
-/** A rail strip's ground cap holes sit one pitch beyond each end of the rails, level with them. */
-export const CAP_X = [40, 880] as const;
-function capXY(pos: number): Pt | null {
-  if (pos < 1 || pos > CAP_HOLES) return null;
-  const end = pos > CAP_HOLES / 2 ? 1 : 0;
-  return { x: CAP_X[end], y: 21 + PITCH * ((pos - 1) % (CAP_HOLES / 2)) };
+/** A rail strip's end tabs: two holes beyond each end of every rail, level with it. */
+export const TAB_X = [40, 26, 880, 894] as const;
+function tabXY(rail: string, pos: number): Pt | null {
+  if (pos < 1 || pos > 4) return null;
+  return { x: TAB_X[pos - 1], y: 21 + PITCH * Number(rail.slice(1)) };
 }
 
 /** Board-local point to bench point before grid alignment: turn about the board's centre, then shift. */
@@ -150,7 +149,7 @@ export function localHoleXY(h: HoleId, on?: Board): Pt | null {
       const y = RAIL_Y[ph.rail as BoardRail];
       return y === undefined ? null : { x: railX(ph.pos), y };
     }
-    if (ph.rail === CAP) return isRailStrip(b) ? capXY(ph.pos) : null;
+    if (isTab(ph.rail)) return isRailStrip(b) ? tabXY(ph.rail, ph.pos) : null;
     const y = stripRailY(b)[ph.rail];
     return y === undefined ? null : { x: railX(ph.pos), y };
   }
@@ -179,7 +178,7 @@ export function boardHoles(board: string): Array<{ id: HoleId; x: number; y: num
   const add = (id: HoleId, x: number, y: number) => out.push({ id, ...toBench(b, { x, y }) });
   if (isStrip(b)) {
     for (const [rail, y] of Object.entries(stripRailY(b))) for (let p = 1; p <= RAIL_POSITIONS; p++) add(railHole(board, rail as Rail, p), railX(p), y!);
-    if (isRailStrip(b)) for (let p = 1; p <= CAP_HOLES; p++) add(railHole(board, CAP, p), capXY(p)!.x, capXY(p)!.y);
+    if (isRailStrip(b)) for (const t of TABS) for (let p = 1; p <= 4; p++) add(railHole(board, t, p), tabXY(t, p)!.x, tabXY(t, p)!.y);
     return out;
   }
   for (let c = 1; c <= COLUMNS; c++) {
@@ -209,7 +208,7 @@ export function nearestHole(board: string, bench: Pt, reach = 9): HoleId | null 
     if (y === undefined || Math.abs(y - pt.y) > reach) continue;
     for (let p = 1; p <= RAIL_POSITIONS; p++) consider(railHole(board, rail as Rail, p), railX(p), y);
   }
-  if (isRailStrip(b)) for (let p = 1; p <= CAP_HOLES; p++) consider(railHole(board, CAP, p), capXY(p)!.x, capXY(p)!.y);
+  if (isRailStrip(b)) for (const t of TABS) for (let p = 1; p <= 4; p++) consider(railHole(board, t, p), tabXY(t, p)!.x, tabXY(t, p)!.y);
   return best;
 }
 

@@ -1,4 +1,4 @@
-import { BUS_RAILS, hole, railHole, type HoleId } from '../../board/breadboard';
+import { BUS_RAILS, hole, TABS, railHole, type HoleId } from '../../board/breadboard';
 import type { Circuit } from '../../engine/circuit';
 import { Kit } from './kit';
 
@@ -140,7 +140,7 @@ const SAP1_INFO = {
   description: [
     'The classic 8-bit breadboard computer, built only from 74LS chips, two EEPROMs of microcode and jumper wires. It starts with a program that counts up by 3 past 255 (the carry flag), then back down to 0 (the zero flag), forever. Pick another, or write your own, under Program below.',
     'Left column, top to bottom: clock and programming switches, memory address register and 16 bytes of RAM, RAM output and instruction register, control logic. Down the middle: the 8-bit bus, two rail strips joined end to end (rail 7 on the left, rail 0 on the right). Right column: program counter and A register, ALU with zero detect, B register with flags and the display, output register with its digit decoders.',
-    'Bottom row: LEDs for the control word (HLT MI RI RO IO II AI AO, then EO SU BI OI CE CO J FI), MAR and RAM on the left; PC, ALU (with carry and zero), B and the flags on the right. The bus has a red LED for each bit at the top of the strip, plugged into its ground cap; the opcode, step and A register have LEDs beside their chips. A lit LED is a 1, or a control signal switched on.',
+    'Bottom row: LEDs for the control word (HLT MI RI RO IO II AI AO, then EO SU BI OI CE CO J FI), MAR and RAM on the left; PC, ALU (with carry and zero), B and the flags on the right. The bus has a red LED for each bit at the top of the strip, with a resistor from its end tab to ground on the nearest board, as on Ben Eater’s build; the opcode, step and A register have LEDs beside their chips. A lit LED is a 1, or a control signal switched on.',
     'Each instruction takes five clock steps: two to fetch, up to three to execute. Watch them on the step LEDs or the T0–T2 traces below.',
     'Instructions (high nibble): 1 LDA, 2 ADD, 3 SUB, 4 STA, 5 LDI, 6 JMP, 7 JC, 8 JZ, E OUT, F HLT. Edit the bytes under Program and press Load and run, or key them in like the real thing: turn on PROG, set an address and a byte on the DIP switches and press WRITE.',
   ].join('\n\n'),
@@ -173,12 +173,16 @@ export function sap1Circuit(program: number[] = SAP1_PROGRAMS.count.bytes): Circ
   const S1 = k.railStrip('bus1', 'Bus (top)', 990, 0);
   const S2 = k.railStrip('bus2', 'Bus (bottom)', 990, 980);
   k.joinStrips(S1, S2, BUS);
-  // A red LED on each bus bit at the very top, from its rail into the strip's ground cap.
+  // A red LED on each bus bit at the very top, as on Ben's build: from its rail into the
+  // rail's end tab, then a resistor from the tab to ground on the nearest board
+  // (bits 7–4 to the left column's top board, 3–0 to the right's).
   for (let b = 0; b < 8; b++) {
     const a = railHole(S1, BUS_RAILS[b], 1);
-    const kk = railHole(S1, 'G', b + 1);
-    k.claim(a, kk);
+    const kk = railHole(S1, TABS[b], 1);
+    const r = railHole(S1, TABS[b], 2);
+    k.claim(a, kk, r);
     k.parts.push({ id: `led_bus${b}`, type: 'led', pins: { A: a, K: kk }, props: { color: 'red' } });
+    k.parts.push({ id: `rbus${b}`, type: 'resistor', pins: { '1': r, '2': b >= 4 ? k.rail(L1, 'T-', 63) : k.rail(R1, 'T-', 1) } });
   }
   k.parts.push({ id: 'psu', type: 'charger', pins: { '+': railHole(L1, 'T+', 1), '-': railHole(L1, 'T-', 1) }, props: { plugged: true, pos: { x: -128, y: 4 } } });
   k.claim(railHole(L1, 'T+', 1), railHole(L1, 'T-', 1));
@@ -190,9 +194,7 @@ export function sap1Circuit(program: number[] = SAP1_PROGRAMS.count.bytes): Circ
   k.feed(R2, R3);
   k.feed(R3, R4);
   k.feed(L4, L5);
-  // The strip's ground cap (both ends are one conductor) takes ground from the board beside its far end.
-  k.claim(railHole(S1, 'G', 9));
-  k.raw(k.rail(L3, 'T-', 63), railHole(S1, 'G', 9), 'black');
+
   k.feed(R4, R5);
 
   for (let b = 0; b < 8; b++) k.busNet(`BUS${b}`, b, [S1, S2], BUS);
