@@ -146,7 +146,7 @@ function PartIcon({ def }: { def: PartDef }) {
   else if (t === 'clock' || t === 'toggle' || t === 'button')
     icon = (
       <svg width="22" height="18" viewBox="0 0 22 18">
-        <rect x="1" y="1" width="20" height="16" rx="3" fill={t === 'clock' ? '#FFB703' : t === 'toggle' ? '#2F6FD6' : '#3A3D44'} />
+        <rect x="1" y="1" width="20" height="16" rx="3" fill={t === 'clock' ? 'var(--accent, #FFB703)' : t === 'toggle' ? '#2F6FD6' : '#3A3D44'} />
         {t === 'clock' && <path d="M4 12h3V6h4v6h4V6h3" fill="none" stroke="#211E1B" strokeWidth="1.4" />}
         {t === 'toggle' && <rect x="6" y="6" width="10" height="6" rx="3" fill="#F3F1EA" />}
         {t === 'button' && <circle cx="11" cy="9" r="4" fill="#E5483B" />}
