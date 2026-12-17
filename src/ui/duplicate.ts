@@ -11,11 +11,11 @@ export function duplicateBoard(c: Circuit, id: string, at: { x: number; y: numbe
   const src = c.boards.find((b) => b.id === id);
   if (!src) return c;
   const kind = src.kind ?? 'board';
-  const prefix = kind === 'strip' ? 'rail' : 'b';
+  const prefix = kind === 'rails' ? 'rs' : kind === 'strip' ? 'rail' : 'b';
   let n = 1;
   while (c.boards.some((b) => b.id === `${prefix}${n}`)) n++;
   const nid = `${prefix}${n}`;
-  const board: Board = { ...src, id: nid, name: `${src.name ?? (kind === 'strip' ? 'Power strip' : 'Board')} copy`, x: at.x, y: at.y };
+  const board: Board = { ...src, id: nid, name: `${src.name ?? (kind === 'rails' ? 'Rail strip' : kind === 'strip' ? 'Power strip' : 'Board')} copy`, x: at.x, y: at.y };
 
   const on = (h: string) => h.startsWith(`${id}.`);
   const moveHole = (h: string) => `${nid}.${h.slice(id.length + 1)}`;

@@ -35,6 +35,9 @@ than big changes.
 - **Boards:** 830-point breadboards, as many as you like. Move, turn,
   duplicate or rename them. Holes join in strips exactly as on a real board
   (a–e and f–j per column, four long rails).
+- **Rail strips:** eight long rails, labelled 0–7, each its own connection.
+  Use one as a data bus between boards, the way the SAP-1 template does, or
+  for extra power.
 - **Parts:** 74LS00, 02, 04, 08, 32, 86, 74, 76, 107, 138, 157, 161, 173, 189,
   194, 245, 273 and 283, a 28C16 EEPROM with a hex editor, toggles, push
   buttons, 4- and 8-way DIP switches, a clock module (0.5 Hz to 128 Hz, or

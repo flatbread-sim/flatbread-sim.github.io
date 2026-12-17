@@ -92,7 +92,7 @@ export function Inspector() {
             className="fb-name"
             aria-label="Board name"
             maxLength={28}
-            defaultValue={b.name ?? (strip ? 'Power strip' : 'Board')}
+            defaultValue={b.name ?? (b.kind === 'rails' ? 'Rail strip' : strip ? 'Power strip' : 'Board')}
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             onBlur={(e) => {
               const name = e.currentTarget.value.trim();
@@ -100,9 +100,11 @@ export function Inspector() {
             }}
           />
           <p className="fb-dim">
-            {strip
-              ? 'Two long rails. Use it for extra power, or turn it on its side as a hard bus.'
-              : 'An 830-point breadboard.'}{' '}
+            {b.kind === 'rails'
+              ? 'Eight long rails, 0 to 7, each its own connection. Use them as a data bus between boards, or for extra power.'
+              : strip
+                ? 'Two long rails. Use it for extra power, or turn it on its side as a hard bus.'
+                : 'An 830-point breadboard.'}{' '}
             Drag the tab to move it; everything plugged in comes along.
           </p>
           <div className="fb-row">

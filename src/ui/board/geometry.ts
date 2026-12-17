@@ -1,4 +1,4 @@
-import { COLUMNS, LOWER_ROWS, parseHole, RAIL_POSITIONS, RAILS, UPPER_ROWS, type HoleId, type Rail } from '../../board/breadboard';
+import { BUS_RAILS, COLUMNS, LOWER_ROWS, parseHole, RAIL_POSITIONS, RAILS, railHole, UPPER_ROWS, type BoardRail, type HoleId, type Rail } from '../../board/breadboard';
 import type { Board, Circuit, PartInstance } from '../../engine/circuit';
 
 /**
@@ -12,6 +12,9 @@ export const BOARD_H = 322;
 /** A loose power strip: two rails, the same length as a board. */
 export const STRIP_H = 56;
 const STRIP_RAIL_Y: Partial<Record<Rail, number>> = { 'T+': 21, 'T-': 35 };
+/** A rail strip: eight long rails, R0 at the top, one pitch apart. */
+export const RAILSTRIP_H = 140;
+const BUS_RAIL_Y: Partial<Record<Rail, number>> = Object.fromEntries(BUS_RAILS.map((r, i) => [r, 21 + PITCH * i]));
 
 // ------------------------------------------------------------ bench layout
 
@@ -26,8 +29,12 @@ export function setLayout(boards: Board[]) {
   for (const b of boards) layout.set(b.id, b);
 }
 export const boardOf = (id: string): Board => layout.get(id) ?? { id };
-export const isStrip = (b: Board) => b.kind === 'strip';
-export const boardSize = (b: Board): Pt => ({ x: BOARD_W, y: isStrip(b) ? STRIP_H : BOARD_H });
+/** Not a breadboard: a loose power strip or a rail strip. Only rails, no terminal rows, no chips. */
+export const isStrip = (b: Board) => b.kind === 'strip' || b.kind === 'rails';
+export const isRailStrip = (b: Board) => b.kind === 'rails';
+export const boardSize = (b: Board): Pt => ({ x: BOARD_W, y: isRailStrip(b) ? RAILSTRIP_H : isStrip(b) ? STRIP_H : BOARD_H });
+/** The y of each rail on a loose strip, by kind. */
+const stripRailY = (b: Board) => (isRailStrip(b) ? BUS_RAIL_Y : STRIP_RAIL_Y);
 
 /** Board-local point to bench point before grid alignment: turn about the board's centre, then shift. */
 function rawBench(b: Board, p: Pt): Pt {
@@ -45,7 +52,7 @@ function rawBench(b: Board, p: Pt): Pt {
  * strips. This is the small nudge that puts a board's first hole on it.
  */
 function gridNudge(b: Board): Pt {
-  const ref = rawBench(b, isStrip(b) ? { x: railX(1), y: STRIP_RAIL_Y['T+']! } : { x: colX(1), y: ROW_Y.j });
+  const ref = rawBench(b, isStrip(b) ? { x: railX(1), y: 21 } : { x: colX(1), y: ROW_Y.j });
   const near = (v: number, want: number) => {
     const d = (((want - v) % PITCH) + PITCH) % PITCH;
     return d > PITCH / 2 ? d - PITCH : d;
@@ -103,7 +110,7 @@ export const colX = (col: number) => 40 + PITCH * (col - 1);
 
 /** y of each terminal row: j..f above the channel, e..a below. */
 export const ROW_Y: Record<string, number> = { j: 84, i: 98, h: 112, g: 126, f: 140, e: 182, d: 196, c: 210, b: 224, a: 238 };
-export const RAIL_Y: Record<Rail, number> = { 'T+': 26, 'T-': 40, 'B-': 282, 'B+': 296 };
+export const RAIL_Y: Record<BoardRail, number> = { 'T+': 26, 'T-': 40, 'B-': 282, 'B+': 296 };
 
 /** Rail holes come in groups of five with a gap, ten groups along the board. */
 export const railX = (pos: number) => 54 + 84 * Math.floor((pos - 1) / 5) + PITCH * ((pos - 1) % 5);
@@ -131,8 +138,12 @@ export function localHoleXY(h: HoleId): Pt | null {
   const ph = parseHole(h);
   if (ph.kind === 'terminal') return isStrip(boardOf(ph.board)) ? null : { x: colX(ph.col), y: ROW_Y[ph.row] };
   if (ph.kind === 'rail') {
-    if (!isStrip(boardOf(ph.board))) return { x: railX(ph.pos), y: RAIL_Y[ph.rail] };
-    const y = STRIP_RAIL_Y[ph.rail];
+    const b = boardOf(ph.board);
+    if (!isStrip(b)) {
+      const y = RAIL_Y[ph.rail as BoardRail];
+      return y === undefined ? null : { x: railX(ph.pos), y };
+    }
+    const y = stripRailY(b)[ph.rail];
     return y === undefined ? null : { x: railX(ph.pos), y };
   }
   return null;
@@ -159,7 +170,7 @@ export function boardHoles(board: string): Array<{ id: HoleId; x: number; y: num
   const b = boardOf(board);
   const add = (id: HoleId, x: number, y: number) => out.push({ id, ...toBench(b, { x, y }) });
   if (isStrip(b)) {
-    for (const [rail, y] of Object.entries(STRIP_RAIL_Y)) for (let p = 1; p <= RAIL_POSITIONS; p++) add(`${board}.${rail}${p}`, railX(p), y!);
+    for (const [rail, y] of Object.entries(stripRailY(b))) for (let p = 1; p <= RAIL_POSITIONS; p++) add(railHole(board, rail as Rail, p), railX(p), y!);
     return out;
   }
   for (let c = 1; c <= COLUMNS; c++) {
@@ -185,10 +196,9 @@ export function nearestHole(board: string, bench: Pt, reach = 9): HoleId | null 
     }
   };
   if (!strip && c >= 1 && c <= COLUMNS) for (const [r, y] of Object.entries(ROW_Y)) consider(`${board}.${r}${c}`, colX(c), y);
-  for (const rail of RAILS) {
-    const y = strip ? STRIP_RAIL_Y[rail] : RAIL_Y[rail];
+  for (const [rail, y] of Object.entries(strip ? stripRailY(b) : RAIL_Y)) {
     if (y === undefined || Math.abs(y - pt.y) > reach) continue;
-    for (let p = 1; p <= RAIL_POSITIONS; p++) consider(`${board}.${rail}${p}`, railX(p), y);
+    for (let p = 1; p <= RAIL_POSITIONS; p++) consider(railHole(board, rail as Rail, p), railX(p), y);
   }
   return best;
 }

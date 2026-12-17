@@ -57,7 +57,7 @@ export const GUIDE: GuidePage[] = [
     title: 'Moving around',
     body: [
       'Drag empty space to pan. Pinch, or scroll, to zoom. Only things that are already selected can be dragged, so you never move a chip by accident while panning.',
-      'Add more boards with **+ Board**, or a loose pair of power rails with **+ Power strip**. Drag a board by its tab to move it; the buttons on the tab turn it, duplicate it with everything on it, or remove it.',
+      'Add more boards with **+ Board**, or eight long rails with **+ Rail strip**: each rail, 0 to 7, is one connection, handy as a data bus between boards or for extra power. Drag a board by its tab to move it; the buttons on the tab turn it, duplicate it with everything on it, or remove it.',
       'Undo and redo are in the top right, and Ctrl+Z works too.',
     ],
     tryIt: { label: 'Open the 4-bit counter', template: 'counter' },

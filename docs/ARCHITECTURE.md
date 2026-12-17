@@ -20,7 +20,7 @@ logic is tested in plain Node.
 
 | Folder | What lives there |
 | --- | --- |
-| `src/board/` | The breadboard itself: hole ids (`b1.e10`, rails `b1.T+12`), which holes share a strip, and where a DIP chip's pins land. |
+| `src/board/` | The breadboard itself: hole ids (`b1.e10`, rails `b1.T+12`, rail strip rails `rs1.R3.12`), which holes share a strip, and where a DIP chip's pins land. |
 | `src/engine/` | Four-valued logic (`0 1 Z X`), the circuit data model, and the event-driven simulator. |
 | `src/parts/` | Every part as a `PartDef`: pins, a typical delay, and an `evaluate` function from inputs (and state) to outputs. One file per family: basics, 74LS gates and counters, SAP-1 chips, displays, bare lab gates. |
 | `src/lab/` | Custom chips: the design model, gate-level designs of the 74LS chips, starters, and `expandCircuit`, which turns chips into the gates inside them. |
@@ -30,7 +30,7 @@ logic is tested in plain Node.
 
 A bench is plain JSON (`src/engine/circuit.ts`):
 
-- **`boards`:** id, position and rotation, and kind (`board` or `strip`).
+- **`boards`:** id, position and rotation, and kind (`board`, `rails` for a rail strip, or the older two-rail `strip`).
 - **`parts`:** id, type, the hole each pin sits in, and props such as a
   switch's state or a clock's speed. Modules off the board have jacks named
   `<part>.<pin>`.

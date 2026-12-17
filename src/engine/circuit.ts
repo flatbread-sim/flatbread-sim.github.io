@@ -24,8 +24,12 @@ export interface Wire {
 export interface Board {
   id: string;
   name?: string;
-  /** 'board' is a full 830-point breadboard; 'strip' is a loose pair of power rails (T+ and T-). */
-  kind?: 'board' | 'strip';
+  /**
+   * 'board' is a full 830-point breadboard; 'rails' is a rail strip, eight
+   * long rails R0–R7 for a bus or extra power; 'strip' is the older loose
+   * pair of power rails (T+ and T-), still loaded from saved benches.
+   */
+  kind?: 'board' | 'strip' | 'rails';
   /** Where the board sits on the bench (its top-left before rotation), in drawing units. */
   x?: number;
   y?: number;

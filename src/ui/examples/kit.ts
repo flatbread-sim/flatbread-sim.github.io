@@ -1,9 +1,9 @@
-import { hole, parseHole, railHole, stripKey, type HoleId, type Rail } from '../../board/breadboard';
+import { BUS_RAILS, hole, parseHole, RAIL_POSITIONS, railHole, stripKey, type HoleId, type Rail } from '../../board/breadboard';
 import { placeDip } from '../../board/place';
 import type { Board, Circuit, PartInstance, Wire } from '../../engine/circuit';
 import { allParts } from '../../parts/registry';
 import { railNearFree } from '../starter';
-import { colX, ROW_Y } from '../board/geometry';
+import { BOARD_W, colX, PITCH, railX, RAILSTRIP_H, ROW_Y } from '../board/geometry';
 
 // -------------------------------------------------------------------- builder
 
@@ -27,6 +27,71 @@ export class Kit {
     this.raw(this.rail(id, 'T+', 63), this.rail(id, 'B+', 63), 'red');
     this.raw(this.rail(id, 'T-', 62), this.rail(id, 'B-', 62), 'black');
     return id;
+  }
+
+  /**
+   * A rail strip standing on end (turned 90°), its top-left corner at bench
+   * (x, y): rail 7 on the left, rail 0 on the right, position 1 at the top.
+   */
+  railStrip(id: string, name: string, x: number, y: number) {
+    const turn = (BOARD_W - RAILSTRIP_H) / 2; // a quarter turn about the centre moves the corner by this much
+    this.boards.push({ id, name, kind: 'rails', x: x - turn, y: y + turn, rot: 90 });
+    return id;
+  }
+
+  /** Where a hole of an upright rail strip sits on the bench (before the small grid nudge). */
+  private stripAt(id: string, bit: number, pos: number) {
+    const b = this.boards.find((q) => q.id === id)!;
+    const dx = railX(pos) - BOARD_W / 2;
+    const dy = 21 + PITCH * bit - RAILSTRIP_H / 2;
+    return { x: -dy + BOARD_W / 2 + (b.x ?? 0), y: dx + RAILSTRIP_H / 2 + (b.y ?? 0) };
+  }
+
+  /** Join two upright rail strips end to end: all eight rails, bottom of `upper` to top of `lower`. */
+  joinStrips(upper: string, lower: string, color: string) {
+    for (const r of BUS_RAILS) {
+      const a = railHole(upper, r, RAIL_POSITIONS);
+      const b = railHole(lower, r, 1);
+      this.claim(a, b);
+      this.raw(a, b, color);
+    }
+  }
+
+  private bused = new Set<string>();
+  private busNets = new Map<string, { bit: number; strips: string[]; color: string }>();
+
+  /** From now on, pins added to signal `name` are wired straight to rail `bit` of these strips. */
+  busNet(name: string, bit: number, strips: string[], color: string) {
+    this.busNets.set(name, { bit, strips, color });
+  }
+
+  /**
+   * Wire a pin to rail `bit` of the nearest upright rail strip, at the free
+   * hole most nearly level with it, as on a real bus. A strip already wired
+   * to that rail needs no second jumper.
+   */
+  toBus(end: HoleId, bit: number, strips: string[], color: string) {
+    const key = `${bit}:${stripKey(end)}`;
+    if (this.bused.has(key)) return;
+    this.bused.add(key);
+    const at = this.at(end);
+    let best: HoleId | null = null;
+    let bestD = Infinity;
+    for (const s of strips) {
+      for (let p = 1; p <= RAIL_POSITIONS; p++) {
+        const h = railHole(s, BUS_RAILS[bit], p);
+        if (this.used.has(h)) continue;
+        const q = this.stripAt(s, bit, p);
+        const d = Math.abs(q.y - at.y) * 4 + Math.abs(q.x - at.x);
+        if (d < bestD) {
+          bestD = d;
+          best = h;
+        }
+      }
+    }
+    if (!best) throw new Error(`Rail ${bit} is full`);
+    this.used.add(best);
+    this.raw(this.tap(end), best, color);
   }
 
   /** Power one board's rails from another's. */
@@ -179,6 +244,11 @@ export class Kit {
 
   /** Add pins to a named signal. Every pin on it gets joined, in board order, when the build is done. */
   on(name: string, color: string, ...ends: HoleId[]) {
+    const bus = this.busNets.get(name);
+    if (bus) {
+      for (const h of ends) this.toBus(h, bus.bit, bus.strips, bus.color);
+      return;
+    }
     const net = this.nets.get(name) ?? { color, ends: [] };
     net.ends.push(...ends);
     this.nets.set(name, net);

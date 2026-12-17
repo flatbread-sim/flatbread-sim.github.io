@@ -139,7 +139,7 @@ const SAP1_INFO = {
   title: 'SAP-1 computer',
   description: [
     'The classic 8-bit breadboard computer, built only from 74LS chips, two EEPROMs of microcode and jumper wires. It starts with a program that counts up by 3 past 255 (the carry flag), then back down to 0 (the zero flag), forever. Pick another, or write your own, under Program below.',
-    'Left column, top to bottom: clock and programming switches, memory address register and 16 bytes of RAM, RAM output and instruction register, control logic. Right column: program counter and A register, ALU with zero detect, B register with flags and the display, output register with its digit decoders.',
+    'Left column, top to bottom: clock and programming switches, memory address register and 16 bytes of RAM, RAM output and instruction register, control logic. Down the middle: the 8-bit bus, two rail strips joined end to end (rail 7 on the left, rail 0 on the right). Right column: program counter and A register, ALU with zero detect, B register with flags and the display, output register with its digit decoders.',
     'Bottom row: LEDs for the control word (HLT MI RI RO IO II AI AO, then EO SU BI OI CE CO J FI), MAR and RAM on the left; PC, ALU (with carry and zero), B and the flags on the right. The bus, opcode, step and A register have LEDs beside their chips. A lit LED is a 1, or a control signal switched on.',
     'Each instruction takes five clock steps: two to fetch, up to three to execute. Watch them on the step LEDs or the T0–T2 traces below.',
     'Instructions (high nibble): 1 LDA, 2 ADD, 3 SUB, 4 STA, 5 LDI, 6 JMP, 7 JC, 8 JZ, E OUT, F HLT. Edit the bytes under Program and press Load and run, or key them in like the real thing: turn on PROG, set an address and a byte on the DIP switches and press WRITE.',
@@ -157,7 +157,7 @@ const nibbles = (bytes: number[], high: boolean) => bytes.map((b) => ((high ? b 
 
 export function sap1Circuit(program: number[] = SAP1_PROGRAMS.count.bytes): Circuit {
   const k = new Kit();
-  const W = 1000;
+  const W = 1176; // room between the columns for the bus
   const H = 360;
   const L1 = k.board('clk', 'Clock & programming', 0, 0);
   const L2 = k.board('ram', 'MAR & RAM', 0, H);
@@ -169,6 +169,10 @@ export function sap1Circuit(program: number[] = SAP1_PROGRAMS.count.bytes): Circ
   const R4 = k.board('out', 'Output', W, 3 * H);
   const L5 = k.board('leds1', 'Control word & RAM LEDs', 0, 4 * H);
   const R5 = k.board('leds2', 'PC, ALU, B & flags LEDs', W, 4 * H);
+  // The bus: two rail strips stood on end between the columns, joined end to end, as on Ben Eater's build.
+  const S1 = k.railStrip('bus1', 'Bus (top)', 990, 0);
+  const S2 = k.railStrip('bus2', 'Bus (bottom)', 990, 980);
+  k.joinStrips(S1, S2, BUS);
   k.parts.push({ id: 'psu', type: 'charger', pins: { '+': railHole(L1, 'T+', 1), '-': railHole(L1, 'T-', 1) }, props: { plugged: true, pos: { x: -128, y: 4 } } });
   k.claim(railHole(L1, 'T+', 1), railHole(L1, 'T-', 1));
   k.feed(L1, L2);
@@ -181,6 +185,7 @@ export function sap1Circuit(program: number[] = SAP1_PROGRAMS.count.bytes): Circ
   k.feed(L4, L5);
   k.feed(R4, R5);
 
+  for (let b = 0; b < 8; b++) k.busNet(`BUS${b}`, b, [S1, S2], BUS);
   const bus = (bit: number, ...ends: HoleId[]) => k.on(`BUS${bit}`, BUS, ...ends);
   const sig = (name: string, ...ends: HoleId[]) => k.on(name, CTRL, ...ends);
 

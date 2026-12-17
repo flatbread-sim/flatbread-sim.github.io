@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { BOARD_H, BOARD_W, STRIP_H } from './geometry';
+import { BOARD_H, BOARD_W, PITCH, RAILSTRIP_H, STRIP_H } from './geometry';
 
 const INK = '#211E1B';
 const COL_NUMBERS = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
@@ -118,6 +118,38 @@ export const StripBase = memo(function StripBase({ showStrips = true }: { showSt
             <text x={x} y="39" fill="#3D7BE0">−</text>
           </g>
         ))}
+      </g>
+    </g>
+  );
+});
+
+const BUS_ROWS = [0, 1, 2, 3, 4, 5, 6, 7];
+
+/**
+ * A rail strip: eight long rails, labelled 0–7 at both ends. Each rail is one
+ * conductor, so it works as an 8-bit bus or as extra power.
+ */
+export const RailStripBase = memo(function RailStripBase({ showStrips = true }: { showStrips?: boolean }) {
+  return (
+    <g className="fb-board" aria-hidden>
+      <rect x="7" y="7" width={BOARD_W} height={RAILSTRIP_H} rx="10" fill="#000" fillOpacity="0.32" />
+      <rect x="0" y="0" width={BOARD_W} height={RAILSTRIP_H} rx="10" fill="#F6EEDC" stroke={INK} strokeWidth="2" />
+      {showStrips && (
+        <g stroke="#DCCDB0" strokeWidth="2">
+          {BUS_ROWS.map((i) => (
+            <line key={i} x1="54" y1={21 + PITCH * i} x2="866" y2={21 + PITCH * i} />
+          ))}
+        </g>
+      )}
+      <rect x="47" y="14" width="840" height={PITCH * 8} fill="url(#fbRailS)" />
+      <g fontSize="11" fontWeight="600" textAnchor="middle" className="fb-mono" fill="#6B5F52">
+        {[20, 928].map((x) =>
+          BUS_ROWS.map((i) => (
+            <text key={`${x}.${i}`} x={x} y={25 + PITCH * i}>
+              {i}
+            </text>
+          )),
+        )}
       </g>
     </g>
   );

@@ -302,26 +302,26 @@ export function WireColorTray() {
   );
 }
 
-/** Bench buttons: another breadboard, or a loose power strip (for power or a hard bus). */
+/** Bench buttons: another breadboard, or a rail strip (eight long rails, for a bus or power). */
 export function BenchAdd() {
   const tool = useStore((s) => s.tool);
   if (tool.kind === 'wire') return null;
-  const add = (kind: 'board' | 'strip') =>
+  const add = (kind: 'board' | 'rails') =>
     useStore.getState().edit((c) => {
       const boards = c.boards.length ? c.boards : [{ id: 'b1' }];
-      const prefix = kind === 'strip' ? 'rail' : 'b';
+      const prefix = kind === 'rails' ? 'rs' : 'b';
       let n = 1;
       while (boards.some((b) => b.id === `${prefix}${n}`)) n++;
       setLayout(boards);
       const bottom = Math.max(...boards.map((b) => { const r = boardBounds(b); return r.y + r.h; }));
       const id = `${prefix}${n}`;
-      const name = kind === 'strip' ? `Power strip ${n}` : `Board ${n}`;
+      const name = kind === 'rails' ? `Rail strip ${n}` : `Board ${n}`;
       return { ...c, boards: [...boards, { id, name, kind, x: 0, y: Math.ceil((bottom + 42) / 14) * 14, rot: 0 }] };
     });
   return (
     <div className="fb-benchadd">
       <button onClick={() => add('board')}>+ Board</button>
-      <button onClick={() => add('strip')}>+ Power strip</button>
+      <button onClick={() => add('rails')}>+ Rail strip</button>
     </div>
   );
 }

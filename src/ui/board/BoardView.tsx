@@ -4,13 +4,13 @@ import type { Board, Circuit, PartInstance } from '../../engine/circuit';
 import { useFrame } from '../frame';
 import { MODULE_SIZE, dipCandidate, moduleCandidate, movedCandidate, placeKind, twoLegCandidate, type Candidate } from '../placement';
 import { addPart, addWire, occupancy, registry, sim, updatePart, useStore } from '../store';
-import { BoardBase, BoardDefs, StripBase } from './BoardBase';
+import { BoardBase, BoardDefs, RailStripBase, StripBase } from './BoardBase';
 import { Smoke } from './Smoke';
 import { duplicateBoard } from '../duplicate';
 import { useLesson, currentStep } from '../learn/lessonStore';
 import { lessonById, stepHoles } from '../learn/lessons';
 import { stripKey } from '../../board/breadboard';
-import { boardAt, boardBounds, boardHoles, boardOf, boardTransform, holeXY, isStrip, JACKS, localHoleXY, nearestHole, nearestHoleAnywhere, toBench, partPos, PITCH, setLayout, type Pt } from './geometry';
+import { boardAt, boardBounds, boardHoles, boardOf, boardTransform, holeXY, isRailStrip, isStrip, JACKS, localHoleXY, nearestHole, nearestHoleAnywhere, toBench, partPos, PITCH, setLayout, type Pt } from './geometry';
 import { ACCENT, INK, VALUE_FILL, viewFor } from './Parts';
 import { seedOf, WIRE_PAINT, wirePath } from './wirePath';
 import { chipBodies } from './chipRects';
@@ -485,7 +485,7 @@ export function BoardView() {
         const b = boardDrag?.id === b0.id ? boardDrag : b0;
         return (
           <g key={b.id} transform={boardTransform(b)} opacity={boardDrag?.id === b.id ? 0.85 : 1}>
-            {isStrip(b) ? <StripBase /> : <BoardBase />}
+            {isRailStrip(b) ? <RailStripBase /> : isStrip(b) ? <StripBase /> : <BoardBase />}
             {tool.kind === 'select' && (
               <BoardHandle
                 board={b}
@@ -611,7 +611,7 @@ export function BoardView() {
 /** The tab on a board's corner: drag it to move the board, or tap its buttons to turn, duplicate or remove it. */
 function BoardHandle({ board, many, selected, onGrab }: { board: Board; many: boolean; selected: boolean; onGrab: () => void }) {
   const st = useStore.getState();
-  const name = board.name ?? (isStrip(board) ? 'Power strip' : 'Board');
+  const name = board.name ?? (isRailStrip(board) ? 'Rail strip' : isStrip(board) ? 'Power strip' : 'Board');
   const w = Math.max(110, 34 + name.length * 6.1);
   const stop = (e: RPointerEvent) => e.stopPropagation();
   return (

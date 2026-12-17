@@ -7,6 +7,9 @@
  *   - Power rails `T+`, `T-` (top) and `B-`, `B+` (bottom), positions 1–50:
  *     `b1.T+12`. Each rail runs the full length of the board.
  *
+ *   - Rail strip rails `R0` to `R7`, positions 1–50: `rs1.R3.12` (note the
+ *     dot before the position). Each is one long conductor of its own.
+ *
  * Any other string is treated as a free node of its own: off-board parts such
  * as the charger's leads or a clock module's pin use ids like `clk1.out`.
  */
@@ -15,7 +18,13 @@ export const RAIL_POSITIONS = 50;
 export const LOWER_ROWS = ['a', 'b', 'c', 'd', 'e'] as const;
 export const UPPER_ROWS = ['f', 'g', 'h', 'i', 'j'] as const;
 export const RAILS = ['T+', 'T-', 'B-', 'B+'] as const;
-export type Rail = (typeof RAILS)[number];
+/** A breadboard's own power rails. */
+export type BoardRail = (typeof RAILS)[number];
+/** The eight rails of a rail strip, a loose bar of long conductors (a bus, or extra power). */
+export const BUS_RAILS = ['R0', 'R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7'] as const;
+export type BusRail = (typeof BUS_RAILS)[number];
+export type Rail = BoardRail | BusRail;
+export const isBusRail = (r: string): r is BusRail => /^R[0-7]$/.test(r);
 
 export type HoleId = string;
 
@@ -26,6 +35,7 @@ export type ParsedHole =
 
 const TERMINAL = /^(.+)\.([a-j])(\d{1,2})$/;
 const RAIL = /^(.+)\.([TB][+-])(\d{1,2})$/;
+const BUS = /^(.+)\.(R[0-7])\.(\d{1,2})$/;
 
 export function parseHole(id: HoleId): ParsedHole {
   const t = TERMINAL.exec(id);
@@ -33,7 +43,7 @@ export function parseHole(id: HoleId): ParsedHole {
     const col = Number(t[3]);
     if (col >= 1 && col <= COLUMNS) return { kind: 'terminal', board: t[1], row: t[2], col };
   }
-  const r = RAIL.exec(id);
+  const r = RAIL.exec(id) ?? BUS.exec(id);
   if (r) {
     const pos = Number(r[3]);
     if (pos >= 1 && pos <= RAIL_POSITIONS) return { kind: 'rail', board: r[1], rail: r[2] as Rail, pos };
@@ -55,4 +65,5 @@ export function stripKey(id: HoleId): string {
 }
 
 export const hole = (board: string, row: string, col: number): HoleId => `${board}.${row}${col}`;
-export const railHole = (board: string, rail: Rail, pos: number): HoleId => `${board}.${rail}${pos}`;
+export const railHole = (board: string, rail: Rail, pos: number): HoleId =>
+  isBusRail(rail) ? `${board}.${rail}.${pos}` : `${board}.${rail}${pos}`;
