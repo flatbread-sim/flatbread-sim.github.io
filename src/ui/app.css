@@ -1,10 +1,10 @@
 :root {
-  --bg: #101215;
-  --panel: #15181c;
-  --panel2: #1a1d22;
-  --well: #0f1114;
-  --line: #262a30;
-  --line2: #2c3138;
+  --bg: #1c1e20;
+  --panel: #232629;
+  --panel2: #282b2f;
+  --well: #191b1d;
+  --line: #33373b;
+  --line2: #3b4045;
   --text: #e6e8eb;
   --dim: #9aa1ab;
   --faint: #6b727c;
@@ -14,14 +14,14 @@
   --lo: #5c6370;
   --fl: #a78bfa;
   --accent: #ffb703;
-  --chipbg: #181b20;
-  --menu: #1e2227;
-  --cell: #23272d;
-  --segon: #262b32;
-  --bench: #0d0f12;
-  --benchdot: #1f242b;
+  --chipbg: #232629;
+  --menu: #26292c;
+  --cell: #2c3033;
+  --segon: #33373b;
+  --bench: #17191b;
+  --benchdot: #2a2e31;
   --soft: #c9ced6;
-  --input: #111;
+  --input: #151719;
   --hibg: #163a28;
   --strip: #a6d9bc;
   --accentbg: #2a2212;
@@ -246,7 +246,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fb-name:focus { outline: none; border-color: var(--amber); background: var(--input); }
 
 /* Scrollbars that match the theme: dark in Night and Mint, light in Day. */
-:root { color-scheme: dark; --scroll: #2c3138; --scrollhover: #3a4048; }
+:root { color-scheme: dark; --scroll: #33383c; --scrollhover: #434a4f; }
 :root[data-theme='mint'] { --scroll: #33383c; --scrollhover: #434a4f; }
 :root[data-theme='day'] { color-scheme: light; --scroll: #cfc6b2; --scrollhover: #b8ae98; }
 * { scrollbar-color: var(--scroll) transparent; scrollbar-width: thin; }
@@ -257,7 +257,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 ::-webkit-scrollbar-corner { background: transparent; }
 
 /* ------------------------------------------------------------- gate lab */
-:root { --labgate: #f4f1ea; --labink: #2a2622; --labchip: #2a2c31; --labbg: #0d0f12; }
+:root { --labgate: #f4f1ea; --labink: #2a2622; --labchip: #2a2c31; --labbg: #17191b; }
 :root[data-theme='day'] { --labgate: #fffdf8; --labink: #2a2622; --labbg: #e7e1d3; }
 :root[data-theme='mint'] { --labgate: #f1f6f4; --labink: #1f2423; --labbg: #17191b; }
 .fb-mode button { min-width: 0; white-space: nowrap; }
