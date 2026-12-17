@@ -1,6 +1,7 @@
 {
   "name": "flatbread",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "version": "0.1.0",
   "description": "Flatbread: a bench-true digital breadboard simulator for 74LS logic.",
   "type": "module",
