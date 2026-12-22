@@ -223,6 +223,10 @@ button:disabled { opacity: 0.4; cursor: default; }
   100% { opacity: 0; transform: translate(6px, -70px) scale(2.6); }
 }
 @keyframes fb-spark { 0% { opacity: 1; r: 2; } 100% { opacity: 0; r: 9; } }
+/* A DIP chip pressed into the holes drops the last few units and settles. */
+.fb-seat { animation: fb-seat 0.18s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes fb-seat { from { transform: translate(0, -3px); filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.35)); } to { transform: none; filter: none; } }
+@media (prefers-reduced-motion: reduce) { .fb-seat { animation: none; } }
 /* Warnings on the board: red "!" for outputs fighting, quiet amber "?" for floating inputs. */
 .fb-badge { cursor: pointer; }
 .fb-badge-dot { stroke: #1c1e20; stroke-width: 1.5; }

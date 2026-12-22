@@ -1,3 +1,4 @@
+import { create } from 'zustand';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { parseHole, type HoleId } from '../../board/breadboard';
 import type { Board, Circuit, PartInstance, WireBend } from '../../engine/circuit';
@@ -52,6 +53,13 @@ type Drag =
   | { kind: 'move'; start: Pt; orig: PartInstance; cand: Candidate | null }
   | { kind: 'board'; start: Pt; orig: Board }
   | { kind: 'bend'; wire: string; start: Pt; orig: WireBend };
+
+/**
+ * The chip the user just pressed into the holes: it settles with a little snap. Only the user's own
+ * placing sets it, never a template, file, link, undo or "Show me".
+ */
+const useSeat = create<{ id: string | null; n: number }>(() => ({ id: null, n: 0 }));
+const seat = (id: string) => useSeat.setState((s) => ({ id, n: s.n + 1 }));
 
 export function BoardView() {
   useFrame((s) => s.n);
@@ -212,6 +220,7 @@ export function BoardView() {
       if (!cand.ok) return;
       st.edit((c) => addPart(c, cand.part));
       st.select({ kind: 'part', id: cand.part.id });
+      seat(cand.part.id);
     } else {
       if (!h || !isFree(h) || jackAt(pt)) return;
       if (!tool.first) return st.setTool({ ...tool, first: h });
@@ -470,6 +479,7 @@ export function BoardView() {
         const next = updatePart(c, part.id, () => part);
         return follow ? carryWires(next, d.orig, part) : next;
       });
+      if (registry.get(part.type)?.package.kind === 'dip') seat(part.id);
       if (follow) {
         // Timing probes on the moved strips follow too.
         const st = useStore.getState();
@@ -561,6 +571,7 @@ export function BoardView() {
     return null;
   }
 
+  const seated = useSeat();
   const renderPart = (part: PartInstance, opts: { ghost?: boolean; bad?: boolean } = {}) => {
     const def = registry.get(part.type);
     const View = def && viewFor(def);
@@ -571,6 +582,7 @@ export function BoardView() {
     const onBoard = def.package.kind === 'dip' && first ? boardOf(first.slice(0, first.indexOf('.'))) : null;
     return (
       <g key={opts.ghost ? `ghost-${part.id}` : part.id} transform={onBoard ? boardTransform(onBoard) : undefined} opacity={opts.ghost ? 0.55 : 1} className={opts.bad ? 'fb-bad' : undefined} data-part={opts.ghost ? undefined : part.id} pointerEvents={opts.ghost ? 'none' : undefined}>
+        <g key={seated.id === part.id && !opts.ghost ? `seat${seated.n}` : 'still'} className={seated.id === part.id && !opts.ghost ? 'fb-seat' : undefined}>
         <View
           part={part}
           def={def}
@@ -580,6 +592,7 @@ export function BoardView() {
           onDown={onPartDown}
           onAct={onAct}
         />
+        </g>
       </g>
     );
   };
@@ -734,7 +747,7 @@ export function BoardView() {
       {lit && anchor && pointer && !drag.current && !hoverWire && legs.get(anchor) && <LegBadge at={pointer} leg={legs.get(anchor)!} />}
       {tool.kind !== 'select' && pointer && <HoleCursor at={holeAt(pointer)} where={where} free={isFree} />}
       <Badges upp={benchUnitsPerPx(svgRef.current, view)} />
-      <Smoke />
+      <Smoke upp={benchUnitsPerPx(svgRef.current, view)} />
     </svg>
     <div className="fb-zoom" role="group" aria-label="Zoom">
       <button aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(1.4)}>

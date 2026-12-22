@@ -11,9 +11,10 @@ interface Puff {
 /**
  * The magic smoke. When a part starts fighting a supply
  * rail (which would cook a real chip), a puff curls up off it, once per
- * edit, not for as long as the fight lasts.
+ * edit, not for as long as the fight lasts. Zoomed far out (a phone showing the whole
+ * bench), it keeps at least its normal on-screen size so it still reads.
  */
-export function Smoke() {
+export function Smoke({ upp = 1 }: { upp?: number }) {
   const n = useFrame((s) => s.n);
   const parts = useStore((s) => s.circuit.parts);
   const circuit = useStore((s) => s.circuit);
@@ -54,7 +55,7 @@ export function Smoke() {
   return (
     <g className="fb-smoke" pointerEvents="none">
       {puffs.map((p) => (
-        <g key={p.key} transform={`translate(${p.at.x} ${p.at.y})`}>
+        <g key={p.key} transform={`translate(${p.at.x} ${p.at.y}) scale(${Math.max(1, upp)})`}>
           {[0, 1, 2, 3, 4].map((i) => (
             <circle key={i} className="fb-puff" r={7 + i * 1.5} cx={(i % 2 ? 1 : -1) * (i + 1) * 2} cy="-6" style={{ animationDelay: `${i * 0.18}s` }} />
           ))}
