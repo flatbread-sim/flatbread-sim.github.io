@@ -56,8 +56,6 @@ interface LivePart {
   def: PartDef;
   pinNet: Record<string, number>;
   pins: LivePin[];
-  /** Goes up whenever `state` is replaced, so a view can skip redrawing a part that did not change. */
-  rev: number;
   state: State;
   prev: Record<string, Logic>;
   driven: Record<string, Drive>;
@@ -180,7 +178,6 @@ export class Simulator {
         def,
         pinNet: {},
         pins: [],
-        rev: 0,
         state: reuse ? old.state : def.initState?.(inst.props ?? {}) ?? {},
         prev: reuse ? old.prev : {},
         driven: reuse ? old.driven : {},
@@ -392,10 +389,7 @@ export class Simulator {
 
     if (!powered) {
       // A dark chip drives nothing and forgets its state.
-      if (p.powered && !p.def.nonVolatile) {
-        p.state = p.def.initState?.(props) ?? {};
-        p.rev++;
-      }
+      if (p.powered && !p.def.nonVolatile) p.state = p.def.initState?.(props) ?? {};
       p.powered = false;
       for (const pin of pins) if (DRIVES.has(pin.dir)) this.drive(i, pin.name, { value: 'Z', strength: 'strong' }, 0, pin.key);
       p.prev = inputs;
@@ -414,10 +408,7 @@ export class Simulator {
       nets,
     );
     const result: EvalResult = p.def.evaluate(ctx);
-    if (result.state && result.state !== p.state) {
-      p.state = result.state;
-      p.rev++;
-    }
+    if (result.state) p.state = result.state;
     p.prev = inputs;
     const delay = reason === 'init' ? 0 : p.def.delayNs;
     const outs = result.outputs;
@@ -481,11 +472,6 @@ export class Simulator {
 
   partState(partId: string): State {
     return this.part(partId).state;
-  }
-
-  /** Goes up whenever the part's state is replaced: same number, same state. */
-  partRev(partId: string): number {
-    return this.part(partId).rev;
   }
 
   isPowered(partId: string): boolean {
