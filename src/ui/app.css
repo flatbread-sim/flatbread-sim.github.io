@@ -499,3 +499,22 @@ button:disabled { opacity: 0.4; cursor: default; }
   .fb-zoom { top: 10px; right: 10px; bottom: auto; }
   .fb-zoom button { width: 44px; height: 40px; }
 }
+
+/* Named saves: the name field in the ☰ menu, and the My benches list. */
+.fb-savename { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.fb-savename .fb-field { width: auto; flex: 1 1 150px; min-width: 0; height: 34px; font-size: 16px; }
+.fb-saves { width: min(620px, 100%); min-width: 0; }
+.fb-saves-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.fb-saves-list li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel2); }
+.fb-saves-list li.on { border-color: var(--accentline); }
+.fb-saves-list li > .fb-savename { flex: 1; }
+.fb-saves-open { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 4px 2px; cursor: pointer; }
+.fb-saves-open:focus-visible { outline: 2px solid var(--amber); border-radius: 6px; }
+.fb-saves-name { font-weight: 600; font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-saves-open:hover .fb-saves-name { color: var(--amber); }
+.fb-saves-open small { color: var(--dim); font-size: 12px; }
+.fb-saves-empty { color: var(--dim); font-size: 13px; margin: 18px 0; }
+.fb-saves-note { margin: 10px 0 0; font-size: 13px; color: var(--soft); }
+.fb-saves-note.bad { color: var(--danger); }
+.fb-linkbtn { all: unset; color: var(--amber); font-weight: 600; cursor: pointer; text-decoration: underline; }
+@media (max-width: 820px) { .fb-saves-list li { padding: 10px; } .fb-saves-list li .fb-btn { height: 40px; padding: 0 10px; } .fb-gallery.fb-saves header { flex-wrap: wrap; } .fb-gallery.fb-saves header span { order: 3; width: 100%; } }

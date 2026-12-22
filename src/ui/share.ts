@@ -1,9 +1,19 @@
-import type { Circuit } from '../engine/circuit';
+import { parseHole } from '../board/breadboard';
+import { dipHoles } from '../board/place';
+import type { Circuit, PartInstance, Wire } from '../engine/circuit';
+import { createRegistry } from '../parts/registry';
 
 /**
  * Benches outside the browser: a .flatbread.json file to download and open
  * again, and a share link that carries the whole bench in the URL's #hash,
  * deflated and base64url-encoded, so nothing is uploaded anywhere.
+ *
+ * Links come in two forms. `#b=` (the first) deflates the bench's plain JSON;
+ * it still opens, and always will. `#f=` (now written) deflates a compact
+ * form of it first: records as short arrays, a chip as the hole of its pin 1
+ * rather than every pin, and wire ids left out where they just count up.
+ * About half the length. The compact form starts with its version number, so
+ * a later change needs no new prefix.
  */
 
 export const FILE_KIND = 'flatbread-bench';
@@ -49,16 +59,94 @@ async function pipe(bytes: Uint8Array, stream: CompressionStream | Decompression
   return new Uint8Array(await out.arrayBuffer());
 }
 
-/** The `#b=…` fragment for a bench. */
-export async function shareHash(c: Circuit): Promise<string> {
-  const packed = await pipe(new TextEncoder().encode(JSON.stringify(c)), new CompressionStream('deflate-raw'));
-  return `#b=${toB64url(packed)}`;
+const COMPACT_VERSION = 2;
+let builtIns: ReturnType<typeof createRegistry> | null = null;
+/** Only the built-in parts are shortened: a custom chip's pinout lives in the bench itself. */
+const builtIn = (type: string) => (builtIns ??= createRegistry()).get(type);
+
+type CompactPart = [id: string, type: string, pins: Record<string, string> | string, props?: PartInstance['props']];
+type CompactWire = [a: string, b: string, color?: string | 0, bend?: Wire['bend'] | 0, id?: string];
+
+/** A chip's pins, as `<pin 1's hole>/<row of the far pins>`, if they sit exactly where placing it would put them. */
+function dipAnchor(p: PartInstance): string | null {
+  const def = builtIn(p.type);
+  if (!def || def.package.kind !== 'dip') return null;
+  const first = p.pins[def.pins[0].name];
+  const last = p.pins[def.pins[def.pins.length - 1].name];
+  const a = first ? parseHole(first) : null;
+  const z = last ? parseHole(last) : null;
+  if (a?.kind !== 'terminal' || z?.kind !== 'terminal') return null;
+  const want = dipHoles(def, a.board, a.col, [a.row, z.row]);
+  const same = Object.keys(want).length === Object.keys(p.pins).length && Object.entries(want).every(([k, h]) => p.pins[k] === h);
+  return same ? `${first}/${z.row}` : null;
 }
 
-/** The bench in a `#b=…` fragment, or null if the hash holds none. */
-export async function benchFromHash(hash: string): Promise<Circuit | null> {
-  const m = /^#b=([A-Za-z0-9_-]+)$/.exec(hash);
-  if (!m) return null;
-  const raw = await pipe(fromB64url(m[1]), new DecompressionStream('deflate-raw'));
-  return parseBench(new TextDecoder().decode(raw));
+function undipAnchor(type: string, anchor: string): Record<string, string> {
+  const def = builtIn(type);
+  const m = /^(.+)\/([a-j])$/.exec(anchor);
+  const a = m ? parseHole(m[1]) : null;
+  if (!def || !m || a?.kind !== 'terminal') throw new Error('That link is damaged.');
+  return dipHoles(def, a.board, a.col, [a.row, m[2]]);
 }
+
+/** The compact form of a bench, for links and saves. */
+export function compactBench(c: Circuit): unknown[] {
+  const parts: CompactPart[] = c.parts.map((p) => {
+    const rec: CompactPart = [p.id, p.type, dipAnchor(p) ?? p.pins];
+    if (p.props !== undefined) rec.push(p.props);
+    return rec;
+  });
+  const wires: CompactWire[] = c.wires.map((w, i) => {
+    const rec: CompactWire = [w.a, w.b, w.color ?? 0, w.bend ?? 0];
+    if (w.id !== `w${i + 1}`) rec.push(w.id);
+    while (rec.length > 2 && rec[rec.length - 1] === 0) rec.pop(); // trailing defaults
+    return rec;
+  });
+  // Whatever else a bench holds comes along as it is.
+  const { boards, parts: _p, wires: _w, ...rest } = c;
+  return [COMPACT_VERSION, boards, parts, wires, rest];
+}
+
+/** A bench from its compact form. Throws with a readable message. */
+export function expandBench(data: unknown): Circuit {
+  if (!Array.isArray(data) || data[0] !== COMPACT_VERSION) throw new Error('That link was made by a newer Flatbread. Reload the page and try again.');
+  const [, boards, parts, wires, rest] = data as [number, Circuit['boards'], CompactPart[], CompactWire[], Record<string, unknown>];
+  const c: Circuit = {
+    ...rest,
+    boards,
+    parts: parts.map(([id, type, pins, props]) => {
+      const p: PartInstance = { id, type, pins: typeof pins === 'string' ? undipAnchor(type, pins) : pins };
+      if (props !== undefined) p.props = props;
+      return p;
+    }),
+    wires: wires.map(([a, b, color, bend, id], i) => {
+      const w: Wire = { id: id ?? `w${i + 1}`, a, b };
+      if (color) w.color = color;
+      if (bend) w.bend = bend;
+      return w;
+    }),
+  };
+  return parseBench(JSON.stringify(c));
+}
+
+const deflate = async (text: string) => toB64url(await pipe(new TextEncoder().encode(text), new CompressionStream('deflate-raw')));
+const inflate = async (b64: string) => new TextDecoder().decode(await pipe(fromB64url(b64), new DecompressionStream('deflate-raw')));
+
+/** The bench packed small, as text: what a link carries after `#f=`, and what a named save keeps. */
+export const packBench = (c: Circuit) => deflate(JSON.stringify(compactBench(c)));
+export const unpackBench = async (packed: string) => expandBench(JSON.parse(await inflate(packed)));
+
+/** The `#f=…` fragment for a bench. */
+export async function shareHash(c: Circuit): Promise<string> {
+  return `#f=${await packBench(c)}`;
+}
+
+/** The bench in a `#f=…` or older `#b=…` fragment, or null if the hash holds none. */
+export async function benchFromHash(hash: string): Promise<Circuit | null> {
+  const m = /^#([bf])=([A-Za-z0-9_-]+)$/.exec(hash);
+  if (!m) return null;
+  return m[1] === 'f' ? unpackBench(m[2]) : parseBench(await inflate(m[2]));
+}
+
+/** Is this hash one of ours, a bench or a SAP-1 program? */
+export const isShareHash = (hash: string) => /^#(b|f|sap1)=/.test(hash);

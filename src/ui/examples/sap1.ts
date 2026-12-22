@@ -486,6 +486,15 @@ export function sap1Circuit(program: number[] = SAP1_PROGRAMS.count.bytes): Circ
  * A SAP-1 program as a plain text file you can read and edit anywhere:
  * one byte per line, `addr: MNEMONIC operand` or `addr: number`, `;` starts a comment.
  */
+/** A link fragment carrying only the program: `#sap1=` and the 16 bytes in hex. It opens the stock SAP-1 with them in RAM. */
+export const sap1Hash = (bytes: number[]) => `#sap1=${bytes.map((b) => (b & 255).toString(16).padStart(2, '0')).join('')}`;
+
+/** The program in a `#sap1=…` fragment, or null if there is none. */
+export function sap1FromHash(hash: string): number[] | null {
+  const m = /^#sap1=([0-9a-fA-F]{32})$/.exec(hash);
+  return m ? (m[1].match(/../g) ?? []).map((h) => parseInt(h, 16)) : null;
+}
+
 export function sap1ToText(bytes: number[], title = 'My program'): string {
   const lines = [`; Flatbread SAP-1 program: ${title}`, '; One byte per line: address, then an instruction or a number. ; starts a comment.', ''];
   bytes.forEach((b, i) => {

@@ -5,6 +5,7 @@ import { LessonPanel } from './learn/LessonPanel';
 import { currentStep, useLesson } from './learn/lessonStore';
 import { lessonById } from './learn/lessons';
 import { Gallery } from './Gallery';
+import { MyBenches } from './MyBenches';
 import { Learn } from './learn/Learn';
 import { useEffect, useState } from 'react';
 import { BoardView } from './board/BoardView';
@@ -39,6 +40,7 @@ export function App() {
     <>
       {narrow ? <PhoneLayout /> : <DesktopLayout />}
       <Gallery />
+      <MyBenches />
       <Note />
       {shareError && (
         <div className="fb-toast" role="alert">

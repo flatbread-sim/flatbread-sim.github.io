@@ -106,7 +106,7 @@ test.describe('sharing', () => {
     await page.getByRole('button', { name: 'Copy share link' }).click();
     await expect(page.locator('.fb-menu-note')).toBeVisible();
     const link = await page.evaluate(() => navigator.clipboard.readText().catch(() => location.href));
-    expect(link).toContain('#b=');
+    expect(link).toContain('#f=');
     const other = await browser.newContext();
     const theirs = await other.newPage();
     await theirs.goto(link);
@@ -114,14 +114,60 @@ test.describe('sharing', () => {
     const got = (await saved(theirs))!;
     expect(got.parts.map((p) => [p.id, p.type])).toEqual(mine.parts.map((p) => [p.id, p.type]));
     expect(got.wires.length).toBe(mine.wires.length);
-    await expect(theirs).not.toHaveURL(/#b=/); // the link is tidied away once opened
+    await expect(theirs).not.toHaveURL(/#f=/); // the link is tidied away once opened
     await other.close();
+  });
+
+  test('a SAP-1 program link opens the SAP-1 with that program in RAM', async ({ page }) => {
+    await page.goto('/#sap1=1e2f3e00000000000000000000000000');
+    await page.reload();
+    await expect.poll(async () => (await saved(page))?.info?.title).toBe('SAP-1 computer');
+    const c = (await saved(page))!;
+    const ram = ['u7', 'u8'].map((id) => String(c.parts.find((p) => p.id === id)?.props?.preload ?? '')).join(' ');
+    expect(ram).toMatch(/^123|^efe| 123| efe/); // the bytes' nibbles, split over the two 189s
+    await expect(page).not.toHaveURL(/#sap1=/);
   });
 
   test('a damaged share link says so and opens nothing', async ({ page }) => {
     await page.goto('/#b=not-a-real-bench');
     await page.reload(); // a hash change alone does not reload the app
     await expect(page.getByText(/share link didn.t open/i)).toBeVisible();
+  });
+});
+
+test.describe('named saves', () => {
+  test('save under a name, clear, and open it again from My benches', async ({ page }) => {
+    await loadTemplate(page, 'Register and bus');
+    const mine = (await saved(page))!;
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('button', { name: 'Save…' }).click();
+    await page.getByLabel('Name for this save').fill('Bus practice');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await menu(page, 'Clear the bench');
+    expect((await saved(page))!.parts.length).toBe(1);
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('button', { name: /My benches/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'My benches' });
+    await dialog.getByText('Bus practice').click();
+    await expect(dialog).toHaveCount(0);
+    expect((await saved(page))!.parts.map((p) => p.id)).toEqual(mine.parts.map((p) => p.id));
+    // Opened from a save, the menu now offers to save back over it.
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await expect(page.getByRole('button', { name: /Save “Bus practice”/ })).toBeVisible();
+  });
+
+  test('deleting a save can be undone', async ({ page }) => {
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('button', { name: 'Save…' }).click();
+    await page.getByLabel('Name for this save').fill('Keep me');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('button', { name: /My benches/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'My benches' });
+    await dialog.getByRole('button', { name: 'Delete Keep me' }).click();
+    await expect(dialog.getByText('Nothing saved yet')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Undo' }).click();
+    await expect(dialog.getByText('Keep me')).toBeVisible();
   });
 });
 

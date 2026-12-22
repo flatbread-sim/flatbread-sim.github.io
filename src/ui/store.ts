@@ -11,6 +11,7 @@ import { libOf, lsDesign } from '../lab/lsDesigns';
 import type { Warning } from '../engine/simulator';
 import { traces } from './frame';
 import { starterCircuit } from './starter';
+import { forgetCurrent } from './saves';
 import { holeStillThere, removeBoard, removePart, removeWire } from './remove';
 
 export const registry = createRegistry();
@@ -337,6 +338,7 @@ export const useStore = create<Store>((set, get) => ({
     const theirs = c.chips ?? [];
     const chips = [...theirs, ...mine.filter((d) => !theirs.some((t) => t.id === d.id))];
     get().edit(() => ({ ...c, chips }));
+    forgetCurrent();
     get().select(null);
     traces.clear();
     set({ probes: [], fitN: get().fitN + 1, pinnedHole: null });
@@ -352,6 +354,7 @@ export const useStore = create<Store>((set, get) => ({
     if (!t) return;
     const built = withDefaultPins(t.build());
     get().edit((c) => ({ ...built, chips: c.chips }));
+    forgetCurrent();
     get().select(null);
     traces.clear();
     const probes =
@@ -374,6 +377,7 @@ export const useStore = create<Store>((set, get) => ({
         chips: c.chips,
       };
     });
+    forgetCurrent();
     get().select(null);
     // The old bench's timing probes go with it.
     traces.clear();

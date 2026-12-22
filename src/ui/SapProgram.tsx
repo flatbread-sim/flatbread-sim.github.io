@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { notify } from './ControlTray';
-import { SAP1_OPS, SAP1_PROGRAMS, sap1FromText, sap1Program, sap1ToText, withSap1Program } from './examples/sap1';
+import { SAP1_OPS, SAP1_PROGRAMS, sap1FromText, sap1Hash, sap1Program, sap1ToText, withSap1Program } from './examples/sap1';
 import { useStore } from './store';
 
 const OPCODES = Object.entries(SAP1_OPS).map(([k, v]) => ({ code: Number(k), ...v }));
@@ -45,6 +45,16 @@ export function SapProgram({ loaded }: { loaded: number[] }) {
     }
     if (file.current) file.current.value = '';
   };
+  const copyLink = async () => {
+    const link = `${location.origin}${location.pathname}${sap1Hash(bytes)}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      notify('Link copied. It opens the SAP-1 running this program.');
+    } catch {
+      history.replaceState(null, '', sap1Hash(bytes));
+      notify('Could not reach the clipboard. The link is in the address bar now; copy it from there.');
+    }
+  };
   const setByte = (i: number, v: number) => setBytes(bytes.map((x, j) => (j === i ? Math.max(0, Math.min(255, v | 0)) : x)));
 
   return (
@@ -79,6 +89,9 @@ export function SapProgram({ loaded }: { loaded: number[] }) {
         </button>
         <button onClick={() => file.current?.click()} title="Open a .sap1.txt program and run it">
           Open file…
+        </button>
+        <button onClick={copyLink} title="Copy a short link that opens the SAP-1 with this program loaded">
+          Copy link
         </button>
         <input ref={file} type="file" accept=".txt,.sap1,text/plain" hidden onChange={(e) => open(e.target.files?.[0])} />
       </div>
