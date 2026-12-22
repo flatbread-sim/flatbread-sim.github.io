@@ -413,7 +413,11 @@ export class Simulator {
     const delay = reason === 'init' ? 0 : p.def.delayNs;
     const outs = result.outputs;
     if (outs) {
-      for (const pin in outs) this.drive(i, pin, { value: outs[pin], strength: result.strength?.[pin] ?? 'strong' }, delay);
+      const names = Object.keys(outs);
+      for (let k = 0; k < names.length; k++) {
+        const pin = names[k];
+        this.drive(i, pin, { value: outs[pin], strength: result.strength?.[pin] ?? 'strong' }, delay);
+      }
     }
     if (result.wakeAfterNs !== undefined) {
       p.nextWakeAt = this.now + result.wakeAfterNs;
