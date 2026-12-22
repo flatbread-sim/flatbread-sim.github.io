@@ -6,6 +6,7 @@ import { MODULE_SIZE, dipCandidate, moduleCandidate, movedCandidate, placeKind, 
 import { addPart, addWire, occupancy, registry, sim, updatePart, useStore } from '../store';
 import { BoardBase, BoardDefs, RailStripBase, StripBase } from './BoardBase';
 import { Smoke } from './Smoke';
+import { Badges } from './Badges';
 import { duplicateBoard } from '../duplicate';
 import { useLesson, currentStep } from '../learn/lessonStore';
 import { lessonById, stepHoles } from '../learn/lessons';
@@ -732,6 +733,7 @@ export function BoardView() {
       )}
       {lit && anchor && pointer && !drag.current && !hoverWire && legs.get(anchor) && <LegBadge at={pointer} leg={legs.get(anchor)!} />}
       {tool.kind !== 'select' && pointer && <HoleCursor at={holeAt(pointer)} where={where} free={isFree} />}
+      <Badges upp={benchUnitsPerPx(svgRef.current, view)} />
       <Smoke />
     </svg>
     <div className="fb-zoom" role="group" aria-label="Zoom">
@@ -869,6 +871,13 @@ function HoleCursor({ at, where, free }: { at: HoleId | null; where: (h: HoleId)
   const p = at && where(at);
   if (!p) return null;
   return <circle cx={p.x} cy={p.y} r="5.5" fill="none" stroke={free(at!) ? ACCENT : '#E5483B'} strokeWidth="2" pointerEvents="none" />;
+}
+
+/** Bench units per screen pixel at a view (the SVG letterboxes, so the larger ratio wins). */
+function benchUnitsPerPx(svg: SVGSVGElement | null, v: typeof HOME) {
+  const w = svg?.clientWidth || 0;
+  const h = svg?.clientHeight || 0;
+  return w && h ? Math.max(v.w / w, v.h / h) : 1;
 }
 
 function zoomAbout(v: typeof HOME, at: Pt, k: number): typeof HOME {

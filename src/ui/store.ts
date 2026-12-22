@@ -91,6 +91,8 @@ interface Prefs {
   wiresFollow: boolean;
   /** Hovering a hole or wire lights up its whole net. */
   netHighlight: boolean;
+  /** Floating inputs and fighting outputs are marked on the board itself. */
+  boardWarnings: boolean;
   theme: Theme;
   /** The phone's controls tray is showing. */
   tray: boolean;
@@ -111,7 +113,7 @@ function loadCircuit(): Circuit {
 }
 
 function loadPrefs(): Prefs {
-  const fallback: Prefs = { wireStyle: 'curved', wireColor: 'yellow', floating: 'ttl', wiresFollow: true, netHighlight: true, theme: 'night', tray: true };
+  const fallback: Prefs = { wireStyle: 'curved', wireColor: 'yellow', floating: 'ttl', wiresFollow: true, netHighlight: true, boardWarnings: true, theme: 'night', tray: true };
   try {
     const p = { ...fallback, ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as Partial<Prefs>) };
     if ((p.theme as string) === 'mint') p.theme = 'slate'; // the old name for the coral-and-mint theme
@@ -299,10 +301,10 @@ export const useStore = create<Store>((set, get) => ({
   setPref(key, value) {
     if (key === 'floating') sim.setFloatingPolicy(value as FloatingPolicy);
     set({ [key]: value } as Partial<Store>);
-    const { wireStyle, wireColor, floating, wiresFollow, netHighlight, theme, tray } = get();
+    const { wireStyle, wireColor, floating, wiresFollow, netHighlight, boardWarnings, theme, tray } = get();
     if (key === 'theme') document.documentElement.dataset.theme = value as string;
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ wireStyle, wireColor, floating, wiresFollow, netHighlight, theme, tray }));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ wireStyle, wireColor, floating, wiresFollow, netHighlight, boardWarnings, theme, tray }));
     } catch {
       /* private mode: keep the choice for this visit */
     }

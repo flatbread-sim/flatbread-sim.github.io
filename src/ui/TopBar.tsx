@@ -173,6 +173,16 @@ export function NetHighlightSetting() {
   );
 }
 
+export function BoardWarningsSetting() {
+  const on = useStore((s) => s.boardWarnings);
+  return (
+    <label className="fb-setting">
+      Show warnings on the board
+      <input type="checkbox" checked={on} onChange={(e) => useStore.getState().setPref('boardWarnings', e.target.checked)} />
+    </label>
+  );
+}
+
 export function WiresFollowSetting() {
   const on = useStore((s) => s.wiresFollow);
   return (
@@ -223,6 +233,7 @@ export function SettingsMenu() {
           <FloatingSetting />
           <WiresFollowSetting />
           <NetHighlightSetting />
+          <BoardWarningsSetting />
         </div>
       )}
     </div>

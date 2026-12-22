@@ -17,7 +17,7 @@ import { LabPalette } from './lab/LabPalette';
 import { LabPanel } from './lab/LabPanel';
 import { LabView } from './lab/LabView';
 import { useLab } from './lab/labStore';
-import { FloatingSetting, Logo, MainMenu, ModeSwitch, RunControls, SettingsMenu, BenchAdd, ThemeSetting, WiresFollowSetting, NetHighlightSetting, ToolSwitch, UndoRedo, WireColorTray, WireStyleSwitch } from './TopBar';
+import { FloatingSetting, Logo, MainMenu, ModeSwitch, RunControls, SettingsMenu, BenchAdd, ThemeSetting, WiresFollowSetting, NetHighlightSetting, BoardWarningsSetting, ToolSwitch, UndoRedo, WireColorTray, WireStyleSwitch } from './TopBar';
 
 function useNarrow() {
   const q = '(max-width: 820px)';
@@ -320,6 +320,7 @@ function PhoneBench() {
                 <FloatingSetting />
                 <WiresFollowSetting />
                 <NetHighlightSetting />
+                <BoardWarningsSetting />
                 <button className="fb-btn" onClick={() => st.powerCycle()}>
                   Reset (power-cycle the chips)
                 </button>
