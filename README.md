@@ -14,6 +14,8 @@ duct-taped USB charger, and it is faithful enough to run a complete SAP-1
 
 **Try it:** <https://flatbread-sim.github.io>
 
+![The SAP-1 computer running Fibonacci: bus and register LEDs flicker as it counts](docs/media/sap1.gif)
+
 ![The bench: a 4-bit bus with a 74LS245 and two 74LS173 registers](docs/screenshots/bench.png)
 
 ## Status
@@ -57,9 +59,12 @@ than big changes.
   controls along the bottom, with pinned live copies of LEDs and displays, so
   you can run a circuit without zooming. Benches start fitted to the screen,
   with Fit, + and − controls.
-- **Files:** autosave in the browser, save to and open from a `.flatbread.json`
-  file, or copy a share link that carries the whole bench in the URL (nothing
-  is uploaded).
+- **Files:** autosave in the browser, named saves (☰ › Save…, My benches),
+  save to and open from a `.flatbread.json` file, or copy a share link that
+  carries the whole bench in the URL (nothing is uploaded). The SAP-1's
+  program panel copies a short link that carries just its 16 bytes.
+- **Warnings on the board:** a red **!** on a chip whose output fights
+  another, an amber **?** on one with a floating input. Tap it to see why.
 
 ### The gate lab
 
@@ -119,8 +124,9 @@ where it is simpler than a real bench:
   loops are cut off at 100,000 events per step and reported as an oscillation
   instead of freezing the page. The clock runs up to 128 Hz, which runs the
   SAP-1 at full speed.
-- **Storage:** autosave keeps one bench per browser. Share links hold the
-  whole bench, so a big bench makes a long link.
+- **Storage:** saves stay in the browser they were made in; use a file or a
+  link to move a bench. Share links hold the whole bench, compressed: the
+  SAP-1 makes a link of about 9,000 characters.
 
 ## Develop
 
@@ -129,6 +135,7 @@ npm install
 npm run dev        # local server
 npm test           # engine and app tests (Vitest)
 npm run e2e        # browser tests (Playwright): desktop and phone
+npm run record     # remake docs/media/sap1.gif and .mp4 (needs ffmpeg)
 npm run build      # typecheck + production build into dist/
 ```
 
