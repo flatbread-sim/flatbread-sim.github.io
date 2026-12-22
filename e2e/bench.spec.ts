@@ -358,6 +358,11 @@ test.describe('timing probes', () => {
     await loadTemplate(page, 'SAP-1');
     if (isPhone(page)) return; // the timing strip is a sheet on phones; the store logic is the same
     expect(await labels()).toEqual(['CLK', 'T0', 'T1', 'T2', 'HLT']);
+    // A reload keeps the bench's own probes, not the starter bench's.
+    await page.reload();
+    await expect(page.locator('svg.fb-canvas')).toBeVisible();
+    expect(await labels()).toEqual(['CLK', 'T0', 'T1', 'T2', 'HLT']);
+    await expect(page.locator('.fb-trace-label').first()).toBeVisible();
     await menu(page, 'Clear the bench');
     expect(await labels()).toEqual([]);
     await loadTemplate(page, 'SAP-1');

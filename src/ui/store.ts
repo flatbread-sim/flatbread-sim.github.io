@@ -81,6 +81,8 @@ const SAP1_PROBES = [
 
 const SAVE_KEY = 'flatbread.circuit.v1';
 const PREFS_KEY = 'flatbread.prefs.v1';
+/** The bench's timing probes, saved beside it so a reload keeps them. */
+const PROBES_KEY = 'flatbread.probes.v1';
 
 export type Theme = 'night' | 'day' | 'slate';
 
@@ -99,13 +101,19 @@ interface Prefs {
   tray: boolean;
 }
 
+/** Set when the bench came from this browser's save rather than the starter. */
+let restored = false;
+
 function loadCircuit(): Circuit {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
       const c = JSON.parse(raw) as Circuit;
       syncChips(c);
-      if (c.parts.every((p) => registry.has(p.type))) return c;
+      if (c.parts.every((p) => registry.has(p.type))) {
+        restored = true;
+        return c;
+      }
     }
   } catch {
     /* a bad save falls back to the starter circuit */
@@ -125,6 +133,19 @@ function loadPrefs(): Prefs {
 }
 
 const initial = loadCircuit();
+/**
+ * The probes saved with the bench, minus any whose hole is gone. A bench saved before probes were
+ * kept gets none, rather than the starter bench's, which point at holes it may not use.
+ */
+function loadProbes(c: Circuit): Array<{ hole: HoleId; label: string }> {
+  try {
+    const raw = localStorage.getItem(PROBES_KEY);
+    if (raw) return (JSON.parse(raw) as Array<{ hole: HoleId; label: string }>).filter((p) => holeStillThere(c, p.hole));
+  } catch {
+    /* a bad save falls back like a missing one */
+  }
+  return restored ? [] : STARTER_PROBES;
+}
 const prefs = loadPrefs();
 document.documentElement.dataset.theme = prefs.theme;
 
@@ -257,7 +278,7 @@ export const useStore = create<Store>((set, get) => ({
   tool: { kind: 'select' },
   wireFrom: null,
   selected: null,
-  probes: STARTER_PROBES,
+  probes: loadProbes(initial),
   hoverHole: null,
   pinnedHole: null,
 
@@ -428,3 +449,13 @@ export function occupancy(c: Circuit): Map<HoleId, string> {
 }
 
 export const defaultChargerPins = (board: string) => ({ '+': railHole(board, 'T+', 1), '-': railHole(board, 'T-', 1) });
+
+// Keep the probes with the bench across reloads.
+useStore.subscribe((s, prev) => {
+  if (s.probes === prev.probes) return;
+  try {
+    localStorage.setItem(PROBES_KEY, JSON.stringify(s.probes));
+  } catch {
+    /* storage full or blocked: keep working */
+  }
+});
