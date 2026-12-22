@@ -77,7 +77,9 @@ button:disabled { opacity: 0.4; cursor: default; }
 .fb-side.right { flex-basis: 290px; border-left: 1px solid var(--line); }
 .fb-work { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .fb-bench { position: relative; flex: 1; min-height: 0; background-color: var(--bench); background-image: radial-gradient(var(--benchdot) 1px, transparent 1.2px); background-size: 20px 20px; }
-.fb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+.fb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; will-change: transform; }
+/* Boards and power wiring, drawn under .fb-canvas on a layer of their own so live changes don't repaint them. */
+.fb-canvas-static { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; will-change: transform; }
 .fb-canvas.tool-wire, .fb-canvas.tool-place { cursor: crosshair; }
 .fb-canvas.tool-select .fb-part { cursor: pointer; }
 .fb-act, .fb-wire { cursor: pointer; }

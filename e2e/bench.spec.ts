@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { danglingEnds, fresh, isPhone, loadTemplate, menu, saved } from './helpers';
 
 test.beforeEach(async ({ page }) => fresh(page));
@@ -297,6 +297,58 @@ test.describe('wire bending', () => {
     await expect.poll(async () => ((await saved(page))!.wires.find((x) => x.id === w.id) as { bend?: unknown }).bend).toBeUndefined();
     expect((await middle(page, w.id)).d).toBe(m.d);
   });
+});
+
+test.describe('wire ends', () => {
+  /** Where one end (or the middle) of a wire sits on the screen. */
+  const endAt = (page: Page, id: string, end: 'a' | 'b' | 'mid') =>
+    page.evaluate(([id, end]) => {
+      const path = document.querySelector(`[data-wire="${id}"] path`) as SVGPathElement;
+      const p = path.getPointAtLength(end === 'a' ? 0 : end === 'mid' ? path.getTotalLength() / 2 : path.getTotalLength());
+      const m = path.getScreenCTM()!;
+      return { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f };
+    }, [id, end] as const);
+
+  /** Screen pixels per bench unit (holes are 14 units apart). */
+  const scale = (page: Page) => page.evaluate(() => (document.querySelector('svg.fb-canvas') as SVGSVGElement).getScreenCTM()!.a);
+
+  for (const kind of ['signal', 'power'] as const) {
+    test(`a selected ${kind} wire's end can be picked up and moved to another hole`, async ({ page }) => {
+      test.skip(isPhone(page), 'mouse drag; the phone uses the same code path');
+      await fresh(page);
+      await loadTemplate(page, 'Register and bus');
+      const before = (await saved(page))!;
+      const onRail = (h: string) => /\.[TB][+-]/.test(h);
+      // A power wire runs from a rail to a board hole; a signal wire from hole to hole. Take one that
+      // nothing else covers at its middle, so a click there selects it.
+      const candidates = before.wires.filter((x) => /^b1\.[a-j]\d+$/.test(x.a) && (kind === 'power') === onRail(x.b));
+      let w: (typeof candidates)[number] | undefined;
+      for (const c of candidates) {
+        const m = await endAt(page, c.id, 'mid');
+        const top = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-wire]')?.getAttribute('data-wire'), [m.x, m.y]);
+        if (top === c.id) {
+          w = c;
+          break;
+        }
+      }
+      expect(w).toBeTruthy();
+      const m = await endAt(page, w!.id, 'mid');
+      await page.mouse.click(m.x, m.y);
+      // Drag the end along its row to the nearest free hole.
+      const used = new Set([...before.parts.flatMap((p) => Object.values(p.pins)), ...before.wires.flatMap((x) => [x.a, x.b])]);
+      const [, row, col] = /^b1\.([a-j])(\d+)$/.exec(w!.a)!;
+      const k = [2, -2, 3, -3, 4, -4, 5, -5].find((d) => +col + d >= 1 && +col + d <= 50 && !used.has(`b1.${row}${+col + d}`))!;
+      const pitch = 14 * (await scale(page));
+      const at = await endAt(page, w!.id, 'a');
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x + (k * pitch) / 2, at.y, { steps: 3 });
+      await page.mouse.move(at.x + k * pitch, at.y, { steps: 3 });
+      await page.mouse.up();
+      const after = (await saved(page))!.wires.find((x) => x.id === w!.id)!;
+      expect(after).toMatchObject({ a: `b1.${row}${+col + k}`, b: w!.b });
+    });
+  }
 });
 
 test.describe('timing probes', () => {

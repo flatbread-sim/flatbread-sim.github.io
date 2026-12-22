@@ -1,7 +1,8 @@
 import { create } from 'zustand';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type RefObject } from 'react';
 import { parseHole, type HoleId } from '../../board/breadboard';
 import type { Board, Circuit, PartInstance, WireBend } from '../../engine/circuit';
+import type { PartDef } from '../../parts/types';
 import { gesture, useFrame } from '../frame';
 import { MODULE_SIZE, dipCandidate, moduleCandidate, movedCandidate, placeKind, twoLegCandidate, type Candidate } from '../placement';
 import { addPart, addWire, occupancy, registry, sim, updatePart, useStore } from '../store';
@@ -19,6 +20,8 @@ import { chipBodies } from './chipRects';
 import { PINNABLE, togglePin, useFlash } from '../ControlTray';
 
 
+/** How far from a wire's end (in bench units) a press still grabs it. */
+const WIRE_END_REACH = 9.5;
 /** One end of a placed wire, picked up to move it to another hole. */
 type WireEnd = { wire: string; end: 'a' | 'b' };
 /** Everything on the bench, with a margin: the charger and modules sit left of the board. */
@@ -72,6 +75,8 @@ export function BoardView() {
   const wireStyle = useStore((s) => s.wireStyle);
   const wireColor = useStore((s) => s.wireColor);
   const svgRef = useRef<SVGSVGElement>(null);
+  /** The layer underneath with everything that rarely changes: boards and power wiring. */
+  const staticRef = useRef<SVGSVGElement>(null);
   const [view, setView] = useState(home);
   const [pointer, setPointer] = useState<Pt | null>(null);
   const [moveCand, setMoveCand] = useState<Candidate | null>(null);
@@ -142,8 +147,11 @@ export function BoardView() {
     const tx = b.a * b.view.x + b.e - k * b.a * v.x - k * b.e;
     const ty = b.d * b.view.y + b.f - k * b.d * v.y - k * b.f;
     gesture.active = true;
-    svg.style.transformOrigin = '0 0';
-    svg.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+    for (const el of [svg, staticRef.current]) {
+      if (!el) continue;
+      el.style.transformOrigin = '0 0';
+      el.style.transform = `translate(${tx}px, ${ty}px) scale(${k})`;
+    }
     liveView.current = v;
   };
   const commitView = () => {
@@ -152,6 +160,7 @@ export function BoardView() {
     liveBase.current = null;
     gesture.active = false;
     if (svgRef.current) svgRef.current.style.transform = '';
+    if (staticRef.current) staticRef.current.style.transform = '';
     if (v) setView(v);
   };
   const unitsPerPx = () => 1 / (svgRef.current?.getScreenCTM()?.a ?? 1);
@@ -318,6 +327,13 @@ export function BoardView() {
       downBoard.current = null;
       return;
     }
+    // A press near a wire's end grabs that end, above whatever part or wire lies under it.
+    const nearEnd = !downEnd.current && tool.kind === 'select' ? wireEndAt(pt) : null;
+    if (nearEnd) {
+      downEnd.current = nearEnd;
+      downPart.current = null;
+      downWire.current = null;
+    }
     drag.current = { kind: 'maybe', start: pt, client: { x: e.clientX, y: e.clientY }, part: downPart.current, end: downEnd.current, wire: downWire.current };
     // Hold a wire still for a moment to select it, so the same press can then drag its end or bend it
     // (a quick drag that starts on an unselected wire still pans).
@@ -347,6 +363,10 @@ export function BoardView() {
 
   const onMove = (e: RPointerEvent<SVGSVGElement>) => {
     const pt = toSvg(e.clientX, e.clientY);
+    if (e.pointerType === 'mouse' && !drag.current && svgRef.current) {
+      const cursor = tool.kind === 'select' && wireEndAt(pt) ? 'move' : '';
+      if (svgRef.current.style.cursor !== cursor) svgRef.current.style.cursor = cursor;
+    }
     // Panning or pinching changes nothing on the bench, so it skips the hover work (and the redraw it costs).
     if (drag.current?.kind !== 'pan' && !pinch.current) {
       setPointer(pt);
@@ -572,6 +592,16 @@ export function BoardView() {
   }
 
   const seated = useSeat();
+  // Stable part handlers, so a part whose pins and state did not change skips re-rendering.
+  const partHandlers = useRef({ onPartDown, onAct });
+  partHandlers.current = { onPartDown, onAct };
+  const stableHandlers = useMemo(
+    () => ({
+      down: (e: RPointerEvent, part: PartInstance) => partHandlers.current.onPartDown(e, part),
+      act: (part: PartInstance, act: string, arg?: unknown) => partHandlers.current.onAct(part, act, arg),
+    }),
+    [],
+  );
   const renderPart = (part: PartInstance, opts: { ghost?: boolean; bad?: boolean } = {}) => {
     const def = registry.get(part.type);
     const View = def && viewFor(def);
@@ -580,17 +610,20 @@ export function BoardView() {
     // DIP parts are drawn in their board's own frame, so they turn with it.
     const first = Object.values(part.pins)[0];
     const onBoard = def.package.kind === 'dip' && first ? boardOf(first.slice(0, first.indexOf('.'))) : null;
+    let levels = '';
+    if (live) for (const pin of def.pins) levels += safePin(part.id, pin.name);
     return (
       <g key={opts.ghost ? `ghost-${part.id}` : part.id} transform={onBoard ? boardTransform(onBoard) : undefined} opacity={opts.ghost ? 0.55 : 1} className={opts.bad ? 'fb-bad' : undefined} data-part={opts.ghost ? undefined : part.id} pointerEvents={opts.ghost ? 'none' : undefined}>
         <g key={seated.id === part.id && !opts.ghost ? `seat${seated.n}` : 'still'} className={seated.id === part.id && !opts.ghost ? 'fb-seat' : undefined}>
-        <View
+        <PartSlot
+          View={View}
           part={part}
           def={def}
           selected={!opts.ghost && selected?.kind === 'part' && selected.id === part.id}
-          value={(pin) => (live ? safePin(part.id, pin) : 'Z')}
-          state={live ? safeState(part.id) : {}}
-          onDown={onPartDown}
-          onAct={onAct}
+          live={live}
+          levels={levels}
+          state={live ? safeState(part.id) : EMPTY_STATE}
+          on={stableHandlers}
         />
         </g>
       </g>
@@ -612,6 +645,24 @@ export function BoardView() {
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [circuit, wireStyle, chipRects, layoutKey]);
+  /** The wire end within a fingertip of a point (the nearest; the later wire on a tie), or null. */
+  function wireEndAt(pt: Pt): WireEnd | null {
+    let best: WireEnd | null = null;
+    let bestD = WIRE_END_REACH;
+    for (const w of circuit.wires) {
+      const g = wireGeo.get(w.id);
+      if (!g) continue;
+      for (const end of ['a', 'b'] as const) {
+        const q = g[end];
+        const dist = Math.hypot(q.x - pt.x, q.y - pt.y);
+        if (dist <= bestD) {
+          bestD = dist;
+          best = { wire: w.id, end };
+        }
+      }
+    }
+    return best;
+  }
   // Handlers for the wires, stable across renders so unchanged wires skip re-rendering.
   const live = useRef({ tool, onDown, setHoverWire });
   live.current = { tool, onDown, setHoverWire };
@@ -634,11 +685,42 @@ export function BoardView() {
     [],
   );
   const chargers = circuit.parts.filter((p) => p.type === 'charger' && p.id !== moving);
+  // Wires on the charger's nets (power and ground) hardly ever change, so they are drawn once on the
+  // layer underneath with the boards, and the browser only repaints the live wiring on top.
+  const powerNets = useMemo(() => {
+    const nets = new Set<number>();
+    for (const p of circuit.parts) {
+      if (p.type !== 'charger') continue;
+      for (const h of Object.values(p.pins)) {
+        const n = sim.netOf(h);
+        if (n !== null) nets.add(n);
+      }
+    }
+    return nets;
+  }, [circuit]);
+  // Power wires that are selected, lit or being dragged are drawn on top for now.
+  const liftKey = `${selected?.kind === 'wire' ? selected.id : ''}|${anchor ?? ''}|${dragEnd?.wire ?? ''}|${bendDraft?.wire ?? ''}`;
+  const powerWires = useMemo(
+    () =>
+      circuit.wires.filter((w) => {
+        const n = sim.netOf(w.a);
+        if (n === null || !powerNets.has(n)) return false;
+        return !((selected?.kind === 'wire' && selected.id === w.id) || lit?.wires.has(w.id) || dragEnd?.wire === w.id || bendDraft?.wire === w.id);
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [circuit.wires, powerNets, liftKey, lit],
+  );
+  const onStatic = useMemo(() => new Set(powerWires), [powerWires]);
+  let powerLevels = '';
+  for (const w of powerWires) powerLevels += sim.holeValue(w.a);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shownBoards = useMemo(() => boards.map((b) => (boardDrag?.id === b.id ? boardDrag : b)), [layoutKey, boardDrag]);
   const vb = `${view.x} ${view.y} ${view.w} ${view.h}`;
   const pending = wireFrom ? where(wireFrom) : tool.kind === 'place' && tool.first ? where(tool.first) : null;
 
   return (
     <>
+    <StaticLayer svgRef={staticRef} viewBox={vb} boards={shownBoards} dragged={boardDrag?.id ?? null} wires={powerWires} levels={powerLevels} geo={wireGeo} />
     <svg
       ref={svgRef}
       className={`fb-canvas tool-${tool.kind}`}
@@ -655,12 +737,10 @@ export function BoardView() {
       role="application"
       aria-label="Breadboard"
     >
-      <BoardDefs />
       {boards.map((b0) => {
         const b = boardDrag?.id === b0.id ? boardDrag : b0;
         return (
-          <g key={b.id} transform={boardTransform(b)} opacity={boardDrag?.id === b.id ? 0.85 : 1}>
-            {isRailStrip(b) ? <RailStripBase /> : isStrip(b) ? <StripBase /> : <BoardBase />}
+          <g key={b.id} transform={boardTransform(b)}>
             {tool.kind === 'select' && (
               <BoardHandle
                 board={b}
@@ -702,8 +782,13 @@ export function BoardView() {
             g = a && b ? { a, b, d: wirePath(wireStyle, a, b, seedOf(w.id), chipRects, bent ? bendDraft!.bend : w.bend) } : undefined;
           }
           if (!g) return null;
+          if (!dragging && !bent && onStatic.has(w)) {
+            // Drawn on the layer underneath; only its invisible touch targets live here.
+            return <WireView key={w.id} id={w.id} d={g.d} ax={g.a.x} ay={g.a.y} bx={g.b.x} by={g.b.y} v="" paint="" glow={null} sel={false} ends={tool.kind === 'select'} dragging={null} on={wireHandlers} layer="hit" />;
+          }
           const [hi, lo] = WIRE_PAINT[w.color ?? 'yellow'] ?? WIRE_PAINT.yellow;
           const sel = selected?.kind === 'wire' && selected.id === w.id;
+          const v = sim.holeValue(w.a);
           return (
             <WireView
               key={w.id}
@@ -713,8 +798,8 @@ export function BoardView() {
               ay={g.a.y}
               bx={g.b.x}
               by={g.b.y}
-              v={sim.holeValue(w.a)}
-              paint={sim.holeValue(w.a) === '1' ? hi : lo}
+              v={v}
+              paint={v === '1' ? hi : lo}
               glow={sel ? ACCENT : lit?.wires.has(w.id) ? netColor : null}
               sel={sel}
               ends={tool.kind === 'select'}
@@ -938,28 +1023,104 @@ const WireView = memo(function WireView(p: {
   ends: boolean;
   dragging: 'a' | 'b' | null;
   on: WireHandlers;
+  /** 'hit' draws only the touch targets: the wire itself is on the static layer underneath. */
+  layer?: 'all' | 'hit';
 }) {
   const { id, d, on } = p;
   return (
     <g data-wire={id} className="fb-wire" onPointerEnter={() => on.enter(id)} onPointerLeave={() => on.leave(id)} onPointerDown={(e) => on.down(e, id)}>
       <path d={d} fill="none" stroke="transparent" strokeWidth="14" />
-      {p.glow && <path d={d} fill="none" stroke={p.glow} strokeWidth={p.sel ? 11 : 10} strokeLinecap="round" strokeLinejoin="round" strokeOpacity={p.sel ? 0.55 : 0.4} />}
-      <path d={d} fill="none" stroke={INK} strokeWidth="6.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d={d} fill="none" stroke={p.paint} strokeWidth="4.3" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={p.v === 'X' ? '5 4' : undefined} opacity={p.v === 'Z' ? 0.7 : 1} />
-      <circle cx={p.ax} cy={p.ay} r="2.6" fill={INK} />
-      <circle cx={p.bx} cy={p.by} r="2.6" fill={INK} />
+      {p.layer !== 'hit' && <WireArt d={d} ax={p.ax} ay={p.ay} bx={p.bx} by={p.by} v={p.v} paint={p.paint} glow={p.glow} sel={p.sel} />}
       {p.ends &&
         (['a', 'b'] as const).map((end) => {
           const x = end === 'a' ? p.ax : p.bx;
           const y = end === 'a' ? p.ay : p.by;
+          // The finger-sized target round each end is found by wireEndAt, not drawn: thousands of
+          // invisible circles still cost the browser paint time on every redraw.
+          if (!p.sel && p.dragging !== end) return null;
           return (
             <g key={end} className="fb-wire-end" onPointerDown={(e) => on.endDown(e, id, end)}>
-              {/* A finger-sized target round the small visible handle. */}
-              <circle cx={x} cy={y} r="9.5" fill="transparent" />
-              {(p.sel || p.dragging === end) && <circle cx={x} cy={y} r="5" fill={ACCENT} stroke={INK} strokeWidth="1.4" />}
+              <circle cx={x} cy={y} r="5" fill={ACCENT} stroke={INK} strokeWidth="1.4" />
             </g>
           );
         })}
     </g>
   );
 });
+
+/** What a jumper looks like: its outline, its colour (bright when high), and the two ends in their holes. */
+function WireArt(p: { d: string; ax: number; ay: number; bx: number; by: number; v: string; paint: string; glow: string | null; sel: boolean }) {
+  const { d } = p;
+  return (
+    <>
+      {p.glow && <path d={d} fill="none" stroke={p.glow} strokeWidth={p.sel ? 11 : 10} strokeLinecap="round" strokeLinejoin="round" strokeOpacity={p.sel ? 0.55 : 0.4} />}
+      <path d={d} fill="none" stroke={INK} strokeWidth="6.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={d} fill="none" stroke={p.paint} strokeWidth="4.3" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={p.v === 'X' ? '5 4' : undefined} opacity={p.v === 'Z' ? 0.7 : 1} />
+      <circle cx={p.ax} cy={p.ay} r="2.6" fill={INK} />
+      <circle cx={p.bx} cy={p.by} r="2.6" fill={INK} />
+    </>
+  );
+}
+
+/**
+ * The layer under the live drawing: boards, strips and power wiring, which hardly ever change.
+ * It is its own SVG (and its own compositor layer), so the browser does not repaint it when a
+ * signal wire or an LED changes on top; it redraws only when a board moves or the power changes.
+ */
+const StaticLayer = memo(function StaticLayer(p: {
+  svgRef: RefObject<SVGSVGElement | null>;
+  viewBox: string;
+  boards: Board[];
+  dragged: string | null;
+  wires: Circuit['wires'];
+  /** The level of each wire, in order: the layer redraws when one changes. */
+  levels: string;
+  geo: Map<string, { a: Pt; b: Pt; d: string }>;
+}) {
+  return (
+    <svg ref={p.svgRef} className="fb-canvas-static" viewBox={p.viewBox} preserveAspectRatio="xMidYMid meet" aria-hidden>
+      <BoardDefs />
+      {p.boards.map((b) => (
+        <g key={b.id} transform={boardTransform(b)} opacity={p.dragged === b.id ? 0.85 : 1}>
+          {isRailStrip(b) ? <RailStripBase /> : isStrip(b) ? <StripBase /> : <BoardBase />}
+        </g>
+      ))}
+      <g className="fb-wires-static">
+        {p.wires.map((w, i) => {
+          const g = p.geo.get(w.id);
+          if (!g) return null;
+          const v = p.levels[i] ?? 'Z';
+          const [hi, lo] = WIRE_PAINT[w.color ?? 'yellow'] ?? WIRE_PAINT.yellow;
+          return (
+            <g key={w.id}>
+              <WireArt d={g.d} ax={g.a.x} ay={g.a.y} bx={g.b.x} by={g.b.y} v={v} paint={v === '1' ? hi : lo} glow={null} sel={false} />
+            </g>
+          );
+        })}
+      </g>
+    </svg>
+  );
+});
+
+const EMPTY_STATE: Record<string, unknown> = {};
+
+/**
+ * One part, memoised: it re-renders only when the levels on its pins, its state, its props or its
+ * selection change. On a big bench most chips sit still between redraws.
+ */
+const PartSlot = memo(
+  function PartSlot(p: {
+    View: NonNullable<ReturnType<typeof viewFor>>;
+    part: PartInstance;
+    def: PartDef;
+    selected: boolean;
+    live: boolean;
+    levels: string;
+    state: Record<string, unknown>;
+    on: { down: (e: RPointerEvent, part: PartInstance) => void; act: (part: PartInstance, act: string, arg?: unknown) => void };
+  }) {
+    const { View, part, live } = p;
+    return <View part={part} def={p.def} selected={p.selected} value={(pin) => (live ? safePin(part.id, pin) : 'Z')} state={p.state} onDown={p.on.down} onAct={p.on.act} />;
+  },
+  (a, b) => a.View === b.View && a.part === b.part && a.def === b.def && a.selected === b.selected && a.live === b.live && a.levels === b.levels && a.state === b.state && a.on === b.on,
+);
