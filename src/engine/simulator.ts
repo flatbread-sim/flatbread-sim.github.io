@@ -1,7 +1,7 @@
 import { stripKey, type HoleId } from '../board/breadboard';
 import type { EvalContext, EvalResult, PartDef, PinDef, State } from '../parts/types';
 import type { Circuit, PartInstance } from './circuit';
-import { isConflict, resolveValues, type Drive, type Logic } from './logic';
+import type { Drive, Logic } from './logic';
 import { EventQueue } from './queue';
 
 /**
@@ -41,10 +41,23 @@ interface Net {
   holes: Set<HoleId>;
 }
 
+/** One pin of a live part, worked out once per rebuild so evaluation does no lookups by name. */
+interface LivePin {
+  name: string;
+  dir: PinDef['dir'];
+  /** Net index, or -1 when the pin is in no hole. */
+  net: number;
+  /** Key of this pin's entry in its net's drivers. */
+  key: string;
+}
+
 interface LivePart {
   inst: PartInstance;
   def: PartDef;
   pinNet: Record<string, number>;
+  pins: LivePin[];
+  /** Goes up whenever `state` is replaced, so a view can skip redrawing a part that did not change. */
+  rev: number;
   state: State;
   prev: Record<string, Logic>;
   driven: Record<string, Drive>;
@@ -58,10 +71,53 @@ interface LivePart {
 
 type SimEvent =
   | { kind: 'eval'; part: number; reason: EvalContext['reason'] }
-  | { kind: 'drive'; part: number; pin: string; drive: Drive; token: number };
+  | { kind: 'drive'; part: number; pin: string; key: string; drive: Drive; token: number };
 
 const READS = new Set(['in', 'io', 'vcc', 'gnd', 'passive']);
 const DRIVES = new Set(['out', 'io', 'passive']);
+
+/**
+ * What a part's evaluate() sees. A class, so every part gets the same object shape (fast property
+ * reads in the models); raw and strong-only levels are read by few parts, so they are built on demand.
+ */
+class Ctx implements EvalContext {
+  readonly powered = true;
+  private rawCache: Record<string, Logic> | null = null;
+  private strongCache: Record<string, Logic> | null = null;
+  constructor(
+    readonly reason: EvalContext['reason'],
+    readonly inputs: Record<string, Logic>,
+    readonly prev: Record<string, Logic>,
+    readonly state: State,
+    readonly props: Record<string, unknown>,
+    private readonly pins: LivePin[],
+    private readonly nets: Net[],
+  ) {}
+  get raw() {
+    if (!this.rawCache) {
+      const r: Record<string, Logic> = {};
+      for (const pin of this.pins) r[pin.name] = pin.net < 0 ? 'Z' : this.nets[pin.net].value;
+      this.rawCache = r;
+    }
+    return this.rawCache;
+  }
+  get strongRaw() {
+    if (!this.strongCache) {
+      const r: Record<string, Logic> = {};
+      for (const pin of this.pins) r[pin.name] = pin.net < 0 ? 'Z' : this.nets[pin.net].strong;
+      this.strongCache = r;
+    }
+    return this.strongCache;
+  }
+}
+
+/** Fold one more driver into a strength class's value, as resolveValues does over a list. */
+function merge(acc: Logic, v: Logic): Logic {
+  if (v === 'Z' || acc === 'X') return acc;
+  if (v === 'X') return 'X';
+  if (acc === 'Z') return v;
+  return acc === v ? acc : 'X';
+}
 
 class UnionFind {
   private parent = new Map<string, string>();
@@ -123,6 +179,8 @@ export class Simulator {
         inst,
         def,
         pinNet: {},
+        pins: [],
+        rev: 0,
         state: reuse ? old.state : def.initState?.(inst.props ?? {}) ?? {},
         prev: reuse ? old.prev : {},
         driven: reuse ? old.driven : {},
@@ -178,10 +236,12 @@ export class Simulator {
       netFor(w.b);
     }
     this.parts.forEach((p, i) => {
+      p.pins = [];
       for (const pin of p.def.pins) {
         const h = p.inst.pins[pin.name];
-        if (h === undefined) continue;
-        const n = netFor(h);
+        const n = h === undefined ? -1 : netFor(h);
+        p.pins.push({ name: pin.name, dir: pin.dir, net: n, key: `${i}:${pin.name}` });
+        if (n < 0) continue;
         p.pinNet[pin.name] = n;
         if (READS.has(pin.dir)) this.nets[n].readers.add(i);
       }
@@ -194,19 +254,41 @@ export class Simulator {
   }
 
   private resolveNet(net: Net): boolean {
-    const supply: Logic[] = [];
-    const strong: Logic[] = [];
-    const weak: Logic[] = [];
-    for (const d of net.drivers.values()) (d.strength === 'supply' ? supply : d.strength === 'strong' ? strong : weak).push(d.value);
-    const p = resolveValues(supply);
+    // One pass over the drivers, no arrays: per strength, the resolved value (resolveValues)
+    // and whether two of them disagree on a 0 or 1 (isConflict).
+    let p: Logic = 'Z';
+    let st: Logic = 'Z';
+    let w: Logic = 'Z';
+    let pSeen: Logic | null = null;
+    let sSeen: Logic | null = null;
+    let pFight = false;
+    let sFight = false;
+    let strongVals: Logic[] | null = null;
+    for (const d of net.drivers.values()) {
+      const v = d.value;
+      if (d.strength === 'supply') {
+        p = merge(p, v);
+        if (v === '0' || v === '1') {
+          if (pSeen === null) pSeen = v;
+          else if (pSeen !== v) pFight = true;
+        }
+      } else if (d.strength === 'strong') {
+        st = merge(st, v);
+        if (v === '0' || v === '1') {
+          if (sSeen === null) sSeen = v;
+          else if (sSeen !== v) sFight = true;
+        }
+        if (v !== 'Z') (strongVals ??= []).push(v);
+      } else w = merge(w, v);
+    }
     // The supply holds the net; chip outputs only decide it when no supply is on it.
-    const s = p !== 'Z' ? p : resolveValues(strong);
-    const v = s !== 'Z' ? s : resolveValues(weak);
+    const s = p !== 'Z' ? p : st;
+    const v = s !== 'Z' ? s : w;
     const changed = s !== net.strong || v !== net.value;
     net.strong = s;
     net.value = v;
-    net.short = isConflict(supply) || (p !== 'Z' && strong.some((x) => x !== 'Z' && x !== p));
-    net.conflict = net.short || isConflict(strong);
+    net.short = pFight || (p !== 'Z' && strongVals !== null && strongVals.some((x) => x !== p));
+    net.conflict = net.short || sFight;
     return changed;
   }
 
@@ -266,7 +348,7 @@ export class Simulator {
     const n = p.pinNet[ev.pin];
     if (n === undefined) return;
     const net = this.nets[n];
-    const key = `${ev.part}:${ev.pin}`;
+    const key = ev.key;
     if (ev.drive.value === 'Z') net.drivers.delete(key);
     else net.drivers.set(key, ev.drive);
     if (this.resolveNet(net)) {
@@ -274,7 +356,7 @@ export class Simulator {
     }
   }
 
-  private drive(partIdx: number, pin: string, drive: Drive, delay: number) {
+  private drive(partIdx: number, pin: string, drive: Drive, delay: number, key?: string) {
     const p = this.parts[partIdx];
     const cur = p.driven[pin] ?? { value: 'Z', strength: 'strong' };
     if (cur.value === drive.value && cur.strength === drive.strength) {
@@ -283,28 +365,26 @@ export class Simulator {
     }
     const token = ++this.tokens;
     p.pending[pin] = token;
-    this.queue.push(this.now + delay, { kind: 'drive', part: partIdx, pin, drive, token });
+    this.queue.push(this.now + delay, { kind: 'drive', part: partIdx, pin, key: key ?? `${partIdx}:${pin}`, drive, token });
   }
 
   private evaluate(i: number, reason: EvalContext['reason']) {
     const p = this.parts[i];
     if (reason === 'input' && p.evalQueuedAt === this.now) p.evalQueuedAt = -1;
     if (reason === 'wake') p.nextWakeAt = null;
-    const raw: Record<string, Logic> = {};
-    const strongRaw: Record<string, Logic> = {};
+    const nets = this.nets;
+    const pins = p.pins;
     const inputs: Record<string, Logic> = {};
     let vcc: Logic | null = null;
     let gnd: Logic | null = null;
-    for (const pin of p.def.pins) {
-      const n = p.pinNet[pin.name];
-      const net = n === undefined ? null : this.nets[n];
-      const v = net ? net.value : 'Z';
-      raw[pin.name] = v;
-      strongRaw[pin.name] = net ? net.strong : 'Z';
-      if (pin.dir === 'vcc') vcc = v;
-      if (pin.dir === 'gnd') gnd = v;
-      if (pin.dir === 'in' || pin.dir === 'io') inputs[pin.name] = this.readInput(v);
-      else if (pin.dir === 'passive') inputs[pin.name] = v;
+    for (let k = 0; k < pins.length; k++) {
+      const pin = pins[k];
+      const v = pin.net < 0 ? 'Z' : nets[pin.net].value;
+      const dir = pin.dir;
+      if (dir === 'in' || dir === 'io') inputs[pin.name] = v !== 'Z' ? v : this.floating === 'ttl' ? '1' : 'X';
+      else if (dir === 'passive') inputs[pin.name] = v;
+      else if (dir === 'vcc') vcc = v;
+      else if (dir === 'gnd') gnd = v;
     }
     const hasSupply = vcc !== null || gnd !== null;
     const powered = !hasSupply || (vcc === '1' && gnd === '0');
@@ -312,41 +392,42 @@ export class Simulator {
 
     if (!powered) {
       // A dark chip drives nothing and forgets its state.
-      if (p.powered && !p.def.nonVolatile) p.state = p.def.initState?.(props) ?? {};
+      if (p.powered && !p.def.nonVolatile) {
+        p.state = p.def.initState?.(props) ?? {};
+        p.rev++;
+      }
       p.powered = false;
-      for (const pin of p.def.pins) if (DRIVES.has(pin.dir)) this.drive(i, pin.name, { value: 'Z', strength: 'strong' }, 0);
+      for (const pin of pins) if (DRIVES.has(pin.dir)) this.drive(i, pin.name, { value: 'Z', strength: 'strong' }, 0, pin.key);
       p.prev = inputs;
       return;
     }
     const wasPowered = p.powered;
     p.powered = true;
 
-    const ctx: EvalContext = {
-      reason: wasPowered || !hasSupply ? reason : 'init',
+    const ctx = new Ctx(
+      wasPowered || !hasSupply ? reason : 'init',
       inputs,
-      prev: wasPowered || !hasSupply ? p.prev : {},
-      raw,
-      strongRaw,
-      state: p.state,
+      wasPowered || !hasSupply ? p.prev : {},
+      p.state,
       props,
-      powered: true,
-    };
+      pins,
+      nets,
+    );
     const result: EvalResult = p.def.evaluate(ctx);
-    if (result.state) p.state = result.state;
+    if (result.state && result.state !== p.state) {
+      p.state = result.state;
+      p.rev++;
+    }
     p.prev = inputs;
     const delay = reason === 'init' ? 0 : p.def.delayNs;
-    for (const [pin, value] of Object.entries(result.outputs ?? {})) {
-      this.drive(i, pin, { value, strength: result.strength?.[pin] ?? 'strong' }, delay);
+    const outs = result.outputs;
+    if (outs) {
+      for (const pin in outs) this.drive(i, pin, { value: outs[pin], strength: result.strength?.[pin] ?? 'strong' }, delay);
     }
     if (result.wakeAfterNs !== undefined) {
       p.nextWakeAt = this.now + result.wakeAfterNs;
       this.queue.push(p.nextWakeAt, { kind: 'eval', part: i, reason: 'wake' });
     }
-  }
-
-  private readInput(v: Logic): Logic {
-    if (v !== 'Z') return v;
-    return this.floating === 'ttl' ? '1' : 'X';
   }
 
   // ----------------------------------------------------------------- editing
@@ -400,6 +481,11 @@ export class Simulator {
 
   partState(partId: string): State {
     return this.part(partId).state;
+  }
+
+  /** Goes up whenever the part's state is replaced: same number, same state. */
+  partRev(partId: string): number {
+    return this.part(partId).rev;
   }
 
   isPowered(partId: string): boolean {
